@@ -8,7 +8,7 @@ frontend/   React + Vite + TypeScript
 data-mock/  business-systems-pack (vendor data export, synthetic)
 ```
 
-> Status: phase A1 (schema + seed). Sections marked *TODO* are filled in by later phases.
+> Status: phase A2 (auth). Sections marked *TODO* are filled in by later phases.
 
 ## Local setup (Windows, no Docker)
 
@@ -51,6 +51,11 @@ Rows that fail validation (e.g. a role or HR user that can't be resolved) are sk
 - Health: http://localhost:8000/api/health (`200` when database and Redis are reachable, `503` otherwise)
 - Swagger UI: http://localhost:8000/docs
 - Tests: `uv run pytest`
+
+### Authentication
+- **HR:** `POST /api/auth/login` sets an httpOnly `hr_session` cookie (JWT, `HR_SESSION_TTL_MINUTES`). Seeded dev users: `hr.admin@`, `lan.pham@`, `minh.tran@`, `cto@example.com`, all with the **DEV ONLY** password above. After `LOGIN_MAX_FAILURES` failed logins for an email, it is locked for `LOGIN_LOCKOUT_SECONDS`. Logout revokes the session in Redis.
+- **Candidates:** open `http://localhost:5173/interview#t=<token>`. The token sits in the URL fragment, which is never sent to the server; the page posts it to `POST /api/portal/session`, which sets an httpOnly `portal_session` cookie. Dev test link: `#t=dev-only-token-C9001-do-not-use-in-prod` (C9002's link is expired on purpose). A session never outlives its link, and reissuing a link revokes existing sessions.
+- Set `COOKIE_SECURE=true` when serving over HTTPS (EC2).
 
 ### Frontend
 ```

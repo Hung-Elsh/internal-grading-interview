@@ -6,10 +6,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import health
+from app.api import auth, health, portal_auth
 from app.core.config import get_settings
 from app.core.db import get_engine
+from app.core.errors import register_error_handlers
 from app.core.middleware import register_middleware
+from app.core.redis import get_redis
 
 
 def configure_logging() -> None:
@@ -24,8 +26,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     yield
     await get_engine().dispose()
+    await get_redis().aclose()
 
 
 app = FastAPI(title="Internal Grading Interview API", version="0.1.0", lifespan=lifespan)
 register_middleware(app, get_settings())
+register_error_handlers(app)
 app.include_router(health.router, prefix="/api")
+app.include_router(auth.router, prefix="/api")
+app.include_router(portal_auth.router, prefix="/api")
