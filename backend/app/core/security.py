@@ -50,6 +50,12 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def content_hash(content: str | bytes) -> str:
+    """SHA-256 hex digest of answer content (dedupe / idempotency, not security)."""
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    return hashlib.sha256(data).hexdigest()
+
+
 def generate_token() -> str:
     return secrets.token_urlsafe(32)
 

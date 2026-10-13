@@ -8,7 +8,7 @@ frontend/   React + Vite + TypeScript
 data-mock/  business-systems-pack (vendor data export, synthetic)
 ```
 
-> Status: phase A2 (auth). Sections marked *TODO* are filled in by later phases.
+> Status: phase A3 (candidate portal). Sections marked *TODO* are filled in by later phases.
 
 ## Local setup (Windows, no Docker)
 
@@ -57,11 +57,20 @@ Rows that fail validation (e.g. a role or HR user that can't be resolved) are sk
 - **Candidates:** open `http://localhost:5173/interview#t=<token>`. The token sits in the URL fragment, which is never sent to the server; the page posts it to `POST /api/portal/session`, which sets an httpOnly `portal_session` cookie. Dev test link: `#t=dev-only-token-C9001-do-not-use-in-prod` (C9002's link is expired on purpose). A session never outlives its link, and reissuing a link revokes existing sessions.
 - Set `COOKIE_SECURE=true` when serving over HTTPS (EC2).
 
+### Candidate portal
+1. Open the magic link, e.g. http://localhost:5173/interview#t=dev-only-token-C9001-do-not-use-in-prod
+2. Choose a role. Questions are shown one at a time at `/interview/question?role=<role>&index=<n>`; reloading shows the same question and the saved answer.
+3. Answer in writing (max `MAX_TEXT_ANSWER_CHARS`) or upload audio (`.m4a`, `.mp3`, `.wav`, `.webm`, max `MAX_AUDIO_BYTES`; the file signature is checked). Recordings are stored in `backend/storage/audio/` as `<candidate-name>-<YYYYMMDDHHMMSS>.<ext>` (UTC); a same-second upload gets a `-2`, `-3`, ... suffix and never overwrites an existing file. Saving again replaces the answer; only the latest counts. Retried submits (same `Idempotency-Key`) or identical content never create a second answer.
+4. Submit the interview once every question is answered. The result page shows "pending" until HR publishes a result.
+
+**MOCK email:** "answer received" and "interview submitted" notifications are not sent. They are stored in the `mails` table with `is_mock = true` and logged as `MOCK EMAIL (not sent)`.
+
 ### Frontend
 ```
 cd frontend
 npm install
 npm run dev                 # http://localhost:5173, proxies /api to :8000
+npx vitest run              # frontend unit tests
 ```
 
 ### TODO (later phases)

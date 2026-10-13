@@ -9,10 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import get_engine, get_sessionmaker
 from app.core.redis import get_redis
+from app.services.answers import AnswerSubmissionService
+from app.services.audio_storage import AudioStorage
 from app.services.health import HealthService
 from app.services.hr_auth import HrAuthService, LoginThrottle
+from app.services.interview import InterviewService
+from app.services.mailer import MockMailer
 from app.services.permissions import PermissionService
 from app.services.portal_auth import PortalAuthService
+from app.services.results import CandidateResultService
 from app.services.session import SessionService
 
 
@@ -46,3 +51,29 @@ def get_portal_auth_service(db: AsyncSession = Depends(get_db),
 
 def get_health_service() -> HealthService:
     return HealthService(get_engine(), get_settings())
+
+
+def get_mailer(db: AsyncSession = Depends(get_db)) -> MockMailer:
+    return MockMailer(db, get_settings())
+
+
+def get_interview_service(db: AsyncSession = Depends(get_db),
+                          mailer: MockMailer = Depends(get_mailer)) -> InterviewService:
+    return InterviewService(db, mailer)
+
+
+def get_audio_storage() -> AudioStorage:
+    settings = get_settings()
+    return AudioStorage(settings.audio_storage_dir, settings.max_audio_bytes)
+
+
+def get_answer_service(db: AsyncSession = Depends(get_db),
+                       interview: InterviewService = Depends(get_interview_service),
+                       storage: AudioStorage = Depends(get_audio_storage),
+                       mailer: MockMailer = Depends(get_mailer)) -> AnswerSubmissionService:
+    return AnswerSubmissionService(db, interview, storage, mailer, get_settings())
+
+
+def get_result_service(db: AsyncSession = Depends(get_db),
+                       interview: InterviewService = Depends(get_interview_service)) -> CandidateResultService:
+    return CandidateResultService(db, interview)

@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_lockout_seconds: int = 900
 
+    # --- candidate answers ---
+    max_text_answer_chars: int = 10_000
+    max_audio_bytes: int = 25 * 1024 * 1024
+
     @field_validator("jwt_secret")
     @classmethod
     def _jwt_secret_strength(cls, value: SecretStr) -> SecretStr:

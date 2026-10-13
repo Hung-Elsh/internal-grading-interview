@@ -5,10 +5,11 @@ from pathlib import Path
 from typing import Any
 
 from app.core.security import hash_password
+from app.core.text import slugify
 from app.models import Permission, PositionRole, Question, RoleQuestion, User, UserPermission
 from app.models.enums import PermissionScope
 from app.seed.context import SeedContext, Upserter
-from app.seed.pack import parse_questions_md, slugify
+from app.seed.pack import parse_questions_md
 
 PERMISSION_FLAGS = {"r": "read", "w": "write", "c": "create", "d": "delete"}
 
