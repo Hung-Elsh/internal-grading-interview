@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     max_text_answer_chars: int = 10_000
     max_audio_bytes: int = 25 * 1024 * 1024
 
+    # --- HR ---
+    link_ttl_days: int = 14
+    max_score_reason_chars: int = 2_000
+    pass_mark: float = 3.0  # questions.md: advance when the average score is 3 or more
+
     @field_validator("jwt_secret")
     @classmethod
     def _jwt_secret_strength(cls, value: SecretStr) -> SecretStr:

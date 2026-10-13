@@ -12,3 +12,12 @@ def slugify(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value.translate(_TRANSLITERATE))
     ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return re.sub(r"[^a-z0-9]+", "-", ascii_only.lower()).strip("-")
+
+
+LIKE_ESCAPE = "\\"
+
+
+def like_pattern(term: str) -> str:
+    """Substring pattern for ILIKE ... ESCAPE LIKE_ESCAPE: % _ and the escape char in `term` match literally."""
+    escaped = term.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2).replace("%", LIKE_ESCAPE + "%").replace("_", LIKE_ESCAPE + "_")
+    return f"%{escaped}%"

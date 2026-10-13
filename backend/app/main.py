@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import auth, health, portal, portal_auth
+from app.api import auth, health, hr, portal, portal_auth
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.errors import register_error_handlers
@@ -36,3 +36,4 @@ app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(portal_auth.router, prefix="/api")
 app.include_router(portal.router, prefix="/api")
+app.include_router(hr.router, prefix="/api")

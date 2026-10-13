@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
-from app.core.errors import InvalidInput
+from app.core.errors import InvalidInput, NotFound
 from app.core.text import slugify
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,14 @@ class AudioStorage:
             self.delete(file_name)
             raise
         return StoredAudio(file_name, size, digest.hexdigest())
+
+    def path_for(self, file_name: str) -> Path:
+        """Resolve a stored file, refusing anything outside the storage root (path traversal)."""
+        root = self.root.resolve()
+        candidate = (root / file_name).resolve()
+        if candidate.parent != root or not candidate.is_file():
+            raise NotFound("Recording not found")
+        return candidate
 
     def delete(self, file_name: str) -> None:
         try:

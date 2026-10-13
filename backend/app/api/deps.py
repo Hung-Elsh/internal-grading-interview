@@ -11,8 +11,12 @@ from app.core.db import get_engine, get_sessionmaker
 from app.core.redis import get_redis
 from app.services.answers import AnswerSubmissionService
 from app.services.audio_storage import AudioStorage
+from app.services.candidate_links import CandidateLinkService
 from app.services.health import HealthService
 from app.services.hr_auth import HrAuthService, LoginThrottle
+from app.services.hr_results import ResultPublishingService
+from app.services.hr_review import HrReviewService
+from app.services.hr_scoring import HrScoringService
 from app.services.interview import InterviewService
 from app.services.mailer import MockMailer
 from app.services.permissions import PermissionService
@@ -72,6 +76,27 @@ def get_answer_service(db: AsyncSession = Depends(get_db),
                        storage: AudioStorage = Depends(get_audio_storage),
                        mailer: MockMailer = Depends(get_mailer)) -> AnswerSubmissionService:
     return AnswerSubmissionService(db, interview, storage, mailer, get_settings())
+
+
+def get_hr_review_service(db: AsyncSession = Depends(get_db),
+                          interview: InterviewService = Depends(get_interview_service)) -> HrReviewService:
+    return HrReviewService(db, interview)
+
+
+def get_hr_scoring_service(db: AsyncSession = Depends(get_db),
+                           review: HrReviewService = Depends(get_hr_review_service)) -> HrScoringService:
+    return HrScoringService(db, review, get_settings())
+
+
+def get_result_publishing_service(db: AsyncSession = Depends(get_db),
+                                  interview: InterviewService = Depends(get_interview_service),
+                                  mailer: MockMailer = Depends(get_mailer)) -> ResultPublishingService:
+    return ResultPublishingService(db, interview, mailer, get_settings())
+
+
+def get_candidate_link_service(db: AsyncSession = Depends(get_db),
+                               mailer: MockMailer = Depends(get_mailer)) -> CandidateLinkService:
+    return CandidateLinkService(db, mailer, get_settings())
 
 
 def get_result_service(db: AsyncSession = Depends(get_db),

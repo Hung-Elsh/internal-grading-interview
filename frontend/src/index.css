@@ -39,3 +39,50 @@ textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--bor
 .error { color: #b42318; }
 .success { color: #1a7f37; }
 .saved { color: #57606a; }
+
+/* ---- HR pages ---- */
+.page-body.wide { max-width: 1040px; }
+.hr-header { display: flex; align-items: center; gap: 24px; }
+.hr-header nav { display: flex; gap: 16px; flex: 1; }
+.hr-header nav a { color: var(--accent); text-decoration: none; }
+.hr-header nav a.active { font-weight: 600; text-decoration: underline; }
+button.link { background: none; color: var(--accent); padding: 0 4px; text-decoration: underline; }
+button.small { padding: 4px 10px; font-size: 0.9rem; }
+input[type='text'], input[type='email'], input[type='password'], input:not([type]) {
+  font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+}
+.narrow { max-width: 360px; }
+label.inline { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.filters input:not([type='checkbox']) { flex: 1; min-width: 220px; }
+.tree-role { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+.tree-role > summary, .tree-candidate > summary { cursor: pointer; padding: 4px 0; }
+.tree-candidate { margin-left: 16px; }
+.tree-answers { margin: 4px 0 8px 32px; padding: 0; list-style: none; }
+.tree-answers li { padding: 2px 0; display: flex; gap: 8px; align-items: center; }
+.badge { border-radius: 10px; padding: 0 8px; background: #dafbe1; color: #1a7f37; font-size: 0.85rem; }
+.badge.pending { background: #fff8c5; color: #7d4e00; }
+.section { margin-bottom: 16px; }
+.section h2 { font-size: 1.1rem; margin-top: 0; }
+.rubric th { text-align: left; vertical-align: top; padding-right: 12px; }
+.answer-text { white-space: pre-wrap; border-left: 3px solid var(--border); margin: 0; padding-left: 12px; }
+.data { width: 100%; border-collapse: collapse; background: #fff; }
+.data th, .data td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.notice { margin-bottom: 16px; }
+.link-box { width: 100%; margin-bottom: 8px; }
+.score-options { display: flex; gap: 8px; }
+
+/* ---- toolbar & dropdowns ---- */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+.toolbar > input { flex: 1; min-width: 220px; }
+.dropdown { position: relative; }
+.dropdown-toggle { list-style: none; cursor: pointer; user-select: none; background: #fff; border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 12px; white-space: nowrap; }
+.dropdown-toggle::-webkit-details-marker { display: none; }
+.dropdown[open] > .dropdown-toggle { border-color: var(--accent); }
+.dropdown-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; min-width: 220px; background: #fff;
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 10px 12px;
+  display: grid; gap: 8px; }
+.dropdown-panel fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dropdown-panel .option { display: flex; align-items: center; gap: 8px; }
+.dropdown-panel select { font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; flex: 1; }

@@ -218,6 +218,86 @@ async def test_audio_filename(cand_client: tuple[httpx.AsyncClient, PortalCandid
     assert await _fingerprint() == baseline
 
 
+# ---------------- A4: HR inputs ----------------
+
+@pytest.fixture
+async def hr_client() -> AsyncIterator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as client:
+        login = await client.post("/api/auth/login", json={"email": "hr.admin@example.com",
+                                                           "password": "DevOnly-ChangeMe-2026"})  # DEV ONLY
+        assert login.status_code == 200
+        yield client
+    async with get_sessionmaker()() as db:  # undo scores written by the literal-storage test
+        await db.execute(text("DELETE FROM hr_score_events"))
+        await db.execute(text("UPDATE answers SET score = NULL, reason = NULL, grading_hr_user_id = NULL"))
+        await db.commit()
+
+
+def _path_segment(payload: str) -> str:
+    return httpx.URL(payload.replace("\x00", "%00")).raw_path.decode() or "x"
+
+
+@pytest.mark.parametrize("payload", PAYLOADS, ids=PAYLOAD_IDS)
+async def test_hr_search_and_filters(hr_client: httpx.AsyncClient, baseline: dict[str, str], payload: str) -> None:
+    requests = [
+        hr_client.get("/api/hr/answers/tree", params={"q": payload}),
+        hr_client.get("/api/hr/answers/tree", params={"role": payload}),
+        hr_client.get("/api/hr/candidates", params={"q": payload}),
+        hr_client.get("/api/hr/candidates/C2041/result", params={"role": payload}),
+    ]
+    for request in requests:
+        response = await _timed(request)
+        _assert_safe(response, allowed={200, 404, 422})
+        if response.status_code == 200 and isinstance(response.json(), list):
+            assert response.json() == []  # payloads never widen a search to "everything"
+    assert await _fingerprint() == baseline
+
+
+@pytest.mark.parametrize("payload", PAYLOADS, ids=PAYLOAD_IDS)
+async def test_hr_path_identifiers(hr_client: httpx.AsyncClient, baseline: dict[str, str], payload: str) -> None:
+    segment = _path_segment(payload)
+    requests = [
+        hr_client.get(f"/api/hr/answers/{segment}"),
+        hr_client.get(f"/api/hr/answers/{segment}/audio"),
+        hr_client.post(f"/api/hr/answers/{segment}/scores", json={"score": 3, "reason": "ok"}),
+        hr_client.post(f"/api/hr/candidates/{segment}/link"),
+        hr_client.get(f"/api/hr/candidates/{segment}/result", params={"role": ROLE}),
+        hr_client.post(f"/api/hr/candidates/{segment}/result",
+                       json={"role_id": ROLE, "outcome": "advanced", "reason": "ok"}),
+    ]
+    for request in requests:
+        _assert_safe(await _timed(request), allowed={404, 405, 422})
+    assert await _fingerprint() == baseline
+
+
+@pytest.mark.parametrize("payload", PAYLOADS, ids=PAYLOAD_IDS)
+async def test_hr_publish_fields(hr_client: httpx.AsyncClient, baseline: dict[str, str], payload: str) -> None:
+    for body in ({"role_id": payload, "outcome": "advanced", "reason": "ok"},
+                 {"role_id": ROLE, "outcome": payload, "reason": "ok"},
+                 {"role_id": ROLE, "outcome": "advanced", "reason": payload}):
+        response = await _timed(hr_client.post("/api/hr/candidates/C2041/result", json=body))
+        _assert_safe(response, allowed={404, 409, 422})  # C2041 is not submitted: never published
+    assert await _fingerprint() == baseline
+
+
+@pytest.mark.parametrize("payload", [p for p in PAYLOADS if "\x00" not in p], ids=PAYLOAD_IDS[:-1])
+async def test_hr_score_reason_is_stored_literally(hr_client: httpx.AsyncClient, baseline: dict[str, str],
+                                                   payload: str) -> None:
+    saved = await _timed(hr_client.post("/api/hr/answers/A001/scores", json={"score": 2, "reason": payload}))
+
+    _assert_safe(saved, allowed={201})
+    assert saved.json()["current_reason"] == payload.strip()
+    assert saved.json()["score_history"][0]["reason"] == payload.strip()
+    assert await _fingerprint() == baseline
+
+
+async def test_hr_score_reason_with_nul_byte_is_rejected(hr_client: httpx.AsyncClient) -> None:
+    response = await hr_client.post("/api/hr/answers/A001/scores", json={"score": 2, "reason": "a\x00b"})
+
+    _assert_safe(response, allowed={422})
+
+
 # ---------------- static guard ----------------
 
 RAW_SQL_PATTERNS = [

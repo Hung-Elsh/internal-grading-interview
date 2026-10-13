@@ -8,7 +8,7 @@ frontend/   React + Vite + TypeScript
 data-mock/  business-systems-pack (vendor data export, synthetic)
 ```
 
-> Status: phase A3 (candidate portal). Sections marked *TODO* are filled in by later phases.
+> Status: phase A4 (HR pages). Sections marked *TODO* are filled in by later phases.
 
 ## Local setup (Windows, no Docker)
 
@@ -65,6 +65,15 @@ Rows that fail validation (e.g. a role or HR user that can't be resolved) are sk
 
 **MOCK email:** "answer received" and "interview submitted" notifications are not sent. They are stored in the `mails` table with `is_mock = true` and logged as `MOCK EMAIL (not sent)`.
 
+### HR pages
+Sign in at http://localhost:5173/hr/login (DEV ONLY users above).
+- **Answers** (`/hr`): every counted answer, grouped by role and then candidate. Filter by role, search by name or email (matched literally), or show unscored only.
+- **Answer review** (`/hr/answers/<id>`): the question and its 1–4 guide, the answer (text, or a recording download), earlier superseded versions, the AI suggestion (from phase A5), and the score form. Any HR user with `scores.create` can rescore; **the latest score counts** and every score stays in the history.
+- **Result** (`/hr/candidates/<id>/result?role=<role>`): the HR average and the suggested outcome (pass mark `PASS_MARK`, default 3). Publish once the interview is submitted and every answer has an HR score. The candidate sees the result on their result page, and a MOCK email is recorded.
+- **Candidates** (`/hr/candidates`, needs `candidates.*`): search, and issue or replace a magic link (valid `LINK_TTL_DAYS`). The link is shown **once** and is not stored. Issuing a new link ends the candidate's existing sessions.
+
+Permissions per user are in `backend/app/seed/data/users.json`. `hr.admin` has every permission; the scorers (`lan.pham`, `minh.tran`, `CTO`) can read answers and create scores, but cannot manage candidates or publish results.
+
 ### Frontend
 ```
 cd frontend
@@ -74,4 +83,4 @@ npx vitest run              # frontend unit tests
 ```
 
 ### TODO (later phases)
-- Auth (A2), portal (A3), HR pages (A4), worker process (A5), mock labels (A6), Docker on EC2 (A7)
+- LLM scorer worker, jobs page with retry, HR transcripts for audio (A5); mock labels review (A6); Docker on EC2 (A7)

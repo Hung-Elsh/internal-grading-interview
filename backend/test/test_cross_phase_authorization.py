@@ -72,6 +72,7 @@ async def identities() -> AsyncIterator[Identities]:
     hr = await _hr_token("lan.pham@example.com")
     hr_logged_out = await _hr_token("hr.admin@example.com")
     await _call("POST", "/api/auth/logout", cookie=f"hr_session={hr_logged_out}")
+    hr_admin = await _hr_token("hr.admin@example.com")  # a new, separate session for the same user
     tokens = {name: await _portal_token(c) for name, c in
               {"valid": valid, "expired": expired, "reissued": reissued, "logged_out": logged_out}.items()}
     await _call("POST", "/api/portal/logout", cookie=f"portal_session={tokens['logged_out']}")
@@ -80,7 +81,8 @@ async def identities() -> AsyncIterator[Identities]:
     cookies = {
         "anonymous": None,
         "tampered": "portal_session=not.a.jwt; hr_session=not.a.jwt",
-        "hr": f"hr_session={hr}",
+        "hr": f"hr_session={hr}",  # lan.pham: answers r, scores rwc, scoring_jobs rw, results r
+        "hr_admin": f"hr_session={hr_admin}",  # every permission
         "hr_logged_out": f"hr_session={hr_logged_out}",
         "hr_token_as_portal_cookie": f"portal_session={hr}",
         "candidate": f"portal_session={tokens['valid']}",
@@ -115,7 +117,7 @@ CANDIDATE_ROUTES = [
 ]
 LOGOUT_ROUTES = [("POST", "/api/auth/logout", "hr"), ("POST", "/api/portal/logout", "candidate")]
 
-ALL_IDENTITIES = ["anonymous", "tampered", "hr", "hr_logged_out", "hr_token_as_portal_cookie", "candidate",
+ALL_IDENTITIES = ["anonymous", "tampered", "hr", "hr_admin", "hr_logged_out", "hr_token_as_portal_cookie", "candidate",
                   "candidate_token_as_hr_cookie", "candidate_link_expired", "candidate_link_reissued",
                   "candidate_logged_out"]
 DENIED = {401, 403}
@@ -144,10 +146,55 @@ async def test_hr_routes_admit_only_an_active_hr_session(identities: Identities,
 
     response = await _call(method, path, identities.cookies[who], **kwargs)
 
-    if who == "hr":
+    if who in HR_USERS:
         assert response.status_code == 200
     else:
         assert response.status_code == 401, f"{who} must be rejected by the chain"
+
+
+# A4 HR routes: (method, path, kwargs, required permission). Allowed calls are built to pass the
+# chain and then stop in the endpoint (422 body / 404 id), so the matrix never changes data.
+HR_A4_ROUTES = [
+    ("GET", "/api/hr/roles", {}, "answers.read"),
+    ("GET", "/api/hr/answers/tree", {}, "answers.read"),
+    ("GET", "/api/hr/answers/A001", {}, "answers.read"),
+    ("GET", "/api/hr/answers/A001/audio", {}, "answers.read"),
+    ("POST", "/api/hr/answers/A001/scores", {"json": {"score": 9}}, "scores.create"),
+    ("GET", "/api/hr/candidates", {}, "candidates.read"),
+    ("POST", "/api/hr/candidates/NO-SUCH-CANDIDATE/link", {}, "candidates.write"),
+    ("GET", "/api/hr/candidates/C2041/result", {"params": {"role": "backend-engineer"}}, "results.read"),
+    ("POST", "/api/hr/candidates/C2041/result", {"json": {}}, "results.create"),
+]
+GRANTS = {
+    "hr": {"answers.read", "scores.read", "scores.write", "scores.create", "scoring_jobs.read",
+           "scoring_jobs.write", "results.read"},
+    "hr_admin": {f"{p}.{a}" for p in ("answers", "scores", "scoring_jobs", "results", "users", "candidates")
+                 for a in ("read", "write", "create", "delete")},
+}
+HR_USERS = set(GRANTS)
+
+
+@pytest.mark.parametrize("route", HR_A4_ROUTES, ids=_route_id)
+@pytest.mark.parametrize("who", ALL_IDENTITIES)
+async def test_hr_a4_routes_check_session_then_permission(identities: Identities, route: tuple, who: str) -> None:
+    method, path, kwargs, permission = route
+
+    response = await _call(method, path, identities.cookies[who], **kwargs)
+
+    if who not in HR_USERS:
+        assert response.status_code == 401, f"{who}: no live HR session -> chain stops at authentication"
+    elif permission not in GRANTS[who]:
+        assert response.status_code == 403, f"{who} lacks {permission} -> chain stops at RequirePermission"
+        assert response.json()["detail"] == f"Missing permission: {permission}"
+    else:
+        assert response.status_code not in DENIED, f"{who} has {permission} -> reaches the endpoint"
+
+
+async def test_session_failure_wins_over_missing_permission(identities: Identities) -> None:
+    """Chain order: authentication is checked before permissions, so a dead session is 401, never 403."""
+    response = await _call("GET", "/api/hr/candidates", identities.cookies["hr_logged_out"])
+
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize("route", CANDIDATE_ROUTES, ids=_route_id)
@@ -164,8 +211,9 @@ async def test_candidate_routes_admit_only_a_live_portal_session(identities: Ide
         assert response.status_code == 401, f"{who} must be rejected by the chain"
 
 
+OWNERS = {"hr": HR_USERS, "candidate": {"candidate"}}  # live sessions that logout would really revoke
 LOGOUT_CASES = [(method, path, who) for method, path, owner in LOGOUT_ROUTES
-                for who in ALL_IDENTITIES if who != owner]
+                for who in ALL_IDENTITIES if who not in OWNERS[owner]]
 
 
 @pytest.mark.parametrize("method,path,who", LOGOUT_CASES, ids=lambda v: str(v))
