@@ -1,0 +1,61 @@
+"""Application settings, loaded from environment variables and backend/.env.
+
+Connection strings and secrets are required (no defaults): the app refuses to start without
+them. Only non-secret tuning values have fallback defaults.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+CsvList = Annotated[list[str], NoDecode]  # env value "a,b" -> ["a", "b"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # --- required: must be set in the environment or backend/.env ---
+    database_url: str
+    redis_url: str
+    jwt_secret: SecretStr
+
+    # --- optional ---
+    test_database_url: str | None = None
+    anthropic_api_key: SecretStr | None = None  # required by the scorer worker (phase A5)
+
+    # --- fallback defaults (non-secret) ---
+    scorer_model: str = "claude-opus-5-5"
+    audio_storage_dir: Path = Path("storage/audio")  # relative paths resolve from backend/
+    portal_base_url: str = "http://localhost:5173"
+    cors_origins: CsvList = ["http://localhost:5173"]
+    allowed_hosts: CsvList = ["localhost", "127.0.0.1"]
+    # Mailbox that inbox_export.csv was exported from (the CSV has no to_address column).
+    hr_inbox_address: str = "hr@example.com"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    health_timeout_seconds: float = 3.0
+
+    @field_validator("cors_origins", "allowed_hosts", mode="before")
+    @classmethod
+    def _split_csv(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @field_validator("audio_storage_dir")
+    @classmethod
+    def _resolve_from_backend(cls, value: Path) -> Path:
+        return value if value.is_absolute() else BACKEND_DIR / value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

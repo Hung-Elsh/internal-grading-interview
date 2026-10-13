@@ -1,0 +1,19 @@
+{
+  "_comment": "App-owned test candidates. Tokens are DEV ONLY and published here on purpose for local testing. Magic link: http://localhost:5173/interview#t=<token>",
+  "candidates": [
+    {
+      "id": "C9001",
+      "candidate_name": "Test Candidate One",
+      "email": "test.candidate1@example.com",
+      "token": "dev-only-token-C9001-do-not-use-in-prod",
+      "token_expires_at": "2027-12-31T23:59:59+00:00"
+    },
+    {
+      "id": "C9002",
+      "candidate_name": "Test Candidate Expired",
+      "email": "test.candidate2@example.com",
+      "token": "dev-only-token-C9002-expired",
+      "token_expires_at": "2026-01-01T00:00:00+00:00"
+    }
+  ]
+}
