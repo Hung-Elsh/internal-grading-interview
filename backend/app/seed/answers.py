@@ -6,10 +6,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app.core.security import content_hash
 from app.models import Answer, AnswerSession
 from app.models.enums import AnswerType, TranscriptSource
 from app.seed.context import SeedContext, Upserter
-from app.seed.pack import assign_submission_states, content_hash, parse_datetime
+from app.seed.pack import assign_submission_states, parse_datetime
 
 SOURCE = "answers/*.json"
 

@@ -1,20 +1,20 @@
 import httpx
 import pytest
 
-from app.api import health
 from app.main import app
+from app.services.health import HealthService
 
 ALLOWED_ORIGIN = "http://localhost:5173"
 
 
-async def _ok() -> str:
+async def _ok(_self: HealthService) -> str:
     return "ok"
 
 
 @pytest.fixture(autouse=True)
 def _stub_health_checks(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(health, "check_database", _ok)
-    monkeypatch.setattr(health, "check_redis", _ok)
+    monkeypatch.setattr(HealthService, "check_database", _ok)
+    monkeypatch.setattr(HealthService, "check_redis", _ok)
 
 
 async def _request(method: str, path: str, host: str = "localhost", **headers: str) -> httpx.Response:

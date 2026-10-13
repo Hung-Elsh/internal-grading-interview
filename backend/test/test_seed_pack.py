@@ -2,13 +2,13 @@ from datetime import UTC
 
 import pytest
 
+from app.core.text import slugify
 from app.models.enums import SubmissionState
 from app.seed.pack import (
     assign_submission_states,
     mail_id,
     parse_datetime,
     parse_questions_md,
-    slugify,
 )
 from app.seed.runner import SeedPaths
 
@@ -56,8 +56,10 @@ def test_latest_submission_counts_per_question() -> None:
     }
 
 
-def test_slugify_role_names() -> None:
+def test_slugify_role_names_and_vietnamese_names() -> None:
     assert slugify("Customer Success Associate") == "customer-success-associate"
+    assert slugify("Phạm Đức Anh") == "pham-duc-anh"
+    assert slugify("  Nguyễn  Thị   Hồng ") == "nguyen-thi-hong"
 
 
 def test_mail_id_is_deterministic_and_content_based() -> None:

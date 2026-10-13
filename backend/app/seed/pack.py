@@ -1,7 +1,6 @@
 """Pure parsing helpers for the data pack (no database access)."""
 
 import csv
-import hashlib
 import json
 import re
 from collections import defaultdict
@@ -10,6 +9,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from app.core.security import content_hash
 from app.models.enums import SubmissionState
 
 _QUESTION_HEADING = re.compile(r"^## (Q\d+)\.\s+(.+?)\s*$")
@@ -22,10 +22,6 @@ class ParsedQuestion:
     id: str
     question_text: str
     rubric: dict[str, str]
-
-
-def slugify(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
 def parse_questions_md(text: str) -> tuple[list[str], list[ParsedQuestion]]:
@@ -70,11 +66,6 @@ def parse_datetime(value: str) -> datetime:
     """Data-pack timestamps are naive; they are treated as UTC."""
     parsed = datetime.fromisoformat(value)
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-
-
-def content_hash(content: str | bytes) -> str:
-    data = content.encode("utf-8") if isinstance(content, str) else content
-    return hashlib.sha256(data).hexdigest()
 
 
 def mail_id(row: dict[str, str]) -> str:

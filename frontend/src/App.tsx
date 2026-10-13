@@ -1,36 +1,30 @@
-import { useEffect, useState } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
 
-type Health = {
-  status: 'ok' | 'degraded'
-  checks: Record<string, 'ok' | 'error'>
-}
+import { HrShell } from './components/HrLayout'
+import { AnswerReview } from './pages/hr/AnswerReview'
+import { AnswerTree } from './pages/hr/AnswerTree'
+import { CandidateResult } from './pages/hr/CandidateResult'
+import { Candidates } from './pages/hr/Candidates'
+import { HrLogin } from './pages/hr/HrLogin'
+import { InterviewEntry } from './pages/InterviewEntry'
+import { QuestionRoute } from './pages/QuestionPage'
+import { ResultPage } from './pages/ResultPage'
 
 function App() {
-  const [health, setHealth] = useState<Health | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => res.json() as Promise<Health>)
-      .then(setHealth)
-      .catch(() => setError('Backend unreachable'))
-  }, [])
-
   return (
-    <main>
-      <h1>Internal Grading Interview</h1>
-      {error && <p role="alert">{error}</p>}
-      {health && (
-        <p>
-          API: <strong>{health.status}</strong> (
-          {Object.entries(health.checks)
-            .map(([name, result]) => `${name}: ${result}`)
-            .join(', ')}
-          )
-        </p>
-      )}
-      {!health && !error && <p>Checking backend…</p>}
-    </main>
+    <Routes>
+      <Route path="/interview" element={<InterviewEntry />} />
+      <Route path="/interview/question" element={<QuestionRoute />} />
+      <Route path="/interview/result" element={<ResultPage />} />
+      <Route path="/hr/login" element={<HrLogin />} />
+      <Route path="/hr" element={<HrShell />}>
+        <Route index element={<AnswerTree />} />
+        <Route path="answers/:answerId" element={<AnswerReview />} />
+        <Route path="candidates" element={<Candidates />} />
+        <Route path="candidates/:candidateId/result" element={<CandidateResult />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/interview" replace />} />
+    </Routes>
   )
 }
 

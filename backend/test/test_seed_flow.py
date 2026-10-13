@@ -1,24 +1,21 @@
 """Flow tests: real migration + seed against TEST_DATABASE_URL (grading_test)."""
 
-import asyncio
 import json
 import shutil
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import BACKEND_DIR, get_settings
+from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.models import Answer, PositionRole
 from app.seed.runner import SeedPaths, run_seed
-from test.conftest import TEST_DATABASE_URL
+from test.conftest import requires_db
 
-pytestmark = pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL not set")
+pytestmark = requires_db
 
 EXPECTED_COUNTS = {
     "position_roles": 5, "questions": 7, "role_questions": 31, "users": 4, "candidates": 498,
@@ -27,33 +24,12 @@ EXPECTED_COUNTS = {
 }
 
 
-def _migrate_fresh() -> None:
-    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
-    cfg.attributes["database_url"] = TEST_DATABASE_URL
-    command.downgrade(cfg, "base")
-    command.upgrade(cfg, "head")
-
-
 async def _seed(session: AsyncSession, audio_dir: Path, paths: SeedPaths | None = None):
     return await run_seed(session, paths or SeedPaths(), audio_dir, get_settings().hr_inbox_address)
 
 
 async def _counts(session: AsyncSession) -> dict[str, int]:
     return {t: (await session.execute(text(f"SELECT count(*) FROM {t}"))).scalar_one() for t in EXPECTED_COUNTS}
-
-
-@pytest.fixture(scope="module")
-def audio_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("audio")
-
-
-@pytest.fixture(scope="module")
-async def seeded(audio_dir: Path) -> None:
-    # Alembic's async env.py calls asyncio.run(); run it off the test event loop.
-    await asyncio.to_thread(_migrate_fresh)
-    async with get_sessionmaker()() as session:
-        await _seed(session, audio_dir)
-        await session.commit()
 
 
 @pytest.fixture

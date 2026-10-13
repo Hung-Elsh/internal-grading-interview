@@ -43,6 +43,30 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     health_timeout_seconds: float = 3.0
 
+    # --- sessions / auth ---
+    hr_session_ttl_minutes: int = 480
+    portal_session_ttl_minutes: int = 240
+    # Secure cookies need HTTPS; keep False for local http://localhost, True on EC2.
+    cookie_secure: bool = False
+    login_max_failures: int = 5
+    login_lockout_seconds: int = 900
+
+    # --- candidate answers ---
+    max_text_answer_chars: int = 10_000
+    max_audio_bytes: int = 25 * 1024 * 1024
+
+    # --- HR ---
+    link_ttl_days: int = 14
+    max_score_reason_chars: int = 2_000
+    pass_mark: float = 3.0  # questions.md: advance when the average score is 3 or more
+
+    @field_validator("jwt_secret")
+    @classmethod
+    def _jwt_secret_strength(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters (HS256 key size)")
+        return value
+
     @field_validator("cors_origins", "allowed_hosts", mode="before")
     @classmethod
     def _split_csv(cls, value: Any) -> Any:
