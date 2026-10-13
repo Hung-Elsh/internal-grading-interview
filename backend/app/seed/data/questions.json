@@ -1,0 +1,16 @@
+{
+  "_comment": "App-owned role-specific questions, added after the shared Q1-Q6 from the vendor pack. Each needs a 1-4 grading guide.",
+  "questions": [
+    {
+      "id": "BE-Q7",
+      "question_text": "An API endpoint you own has become slow in production. How do you find the cause?",
+      "rubric": {
+        "1": "No method, or guesses a fix without looking at evidence.",
+        "2": "Names generic steps (check logs, add servers) with no order or example.",
+        "3": "A clear order of investigation (measure, narrow down, confirm the cause) with a real example.",
+        "4": "A clear method, a real example with a measured before/after, and what they changed so it is caught earlier next time."
+      },
+      "roles": [{ "role": "Backend Engineer", "position": 7 }]
+    }
+  ]
+}

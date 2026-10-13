@@ -1,0 +1,22 @@
+.idea
+.venv
+.claude
+
+# mock data
+data-mock/*
+# secrets / local config
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# node / build output
+node_modules/
+frontend/build/
+
+# runtime storage (uploaded audio)
+backend/storage/

@@ -1,0 +1,40 @@
+{
+  "_comment": "App-owned seed data (not part of the vendor pack). DEV ONLY passwords - never use outside local/dev. Permission flags: r=read, w=write, c=create, d=delete.",
+  "permissions": [
+    { "name": "answers", "scope": "internal" },
+    { "name": "scores", "scope": "internal" },
+    { "name": "scoring_jobs", "scope": "internal" },
+    { "name": "results", "scope": "internal" },
+    { "name": "users", "scope": "internal" }
+  ],
+  "users": [
+    {
+      "id": "U-HR-ADMIN",
+      "user_name": "hr.admin",
+      "email": "hr.admin@example.com",
+      "password": "DevOnly-ChangeMe-2026",
+      "permissions": { "answers": "rwcd", "scores": "rwcd", "scoring_jobs": "rwcd", "results": "rwcd", "users": "rwcd" }
+    },
+    {
+      "id": "U-LAN-PHAM",
+      "user_name": "lan.pham",
+      "email": "lan.pham@example.com",
+      "password": "DevOnly-ChangeMe-2026",
+      "permissions": { "answers": "r", "scores": "rwc", "scoring_jobs": "rw", "results": "r" }
+    },
+    {
+      "id": "U-MINH-TRAN",
+      "user_name": "minh.tran",
+      "email": "minh.tran@example.com",
+      "password": "DevOnly-ChangeMe-2026",
+      "permissions": { "answers": "r", "scores": "rwc", "scoring_jobs": "rw", "results": "r" }
+    },
+    {
+      "id": "U-CTO",
+      "user_name": "CTO",
+      "email": "cto@example.com",
+      "password": "DevOnly-ChangeMe-2026",
+      "permissions": { "answers": "r", "scores": "rwc", "results": "r" }
+    }
+  ]
+}
