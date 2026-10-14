@@ -126,3 +126,7 @@ cd frontend && npm run lint && npm run build
 - **DEV ONLY credentials.** The seeded HR passwords and candidate tokens in `backend/app/seed/data/` are for local use only. C9002's link is expired on purpose.
 - **Synthetic data.** Every person in `data-mock/` is made up.
 - **No speech-to-text.** Audio answers wait for an HR transcript or a manual score.
+
+## TODO:
+
+- Improve UX, enhance the HR user experience in grading pages
