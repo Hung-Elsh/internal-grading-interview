@@ -58,6 +58,7 @@ The first version used React + Vite + react-router. The brief asks for Next.js, 
 - **Static export** (`output: 'export'` into `build/`). Every page is a client component that calls the FastAPI JSON API, which owns data, rules and permissions; Next adds no server code. nginx still serves the files and proxies `/api`, so cookies stay same-origin. The Docker rule (build on the host, copy the output) is unchanged.
 - **URLs carry ids in the query string** (`/hr/answers?id=…`, `/hr/candidates/result?id=…&role=…`). A static export can't resolve dynamic paths at request time.
 - **Dev:** `next dev` on :5173 rewrites `/api/*` to :8000, as the Vite proxy did.
+- **nginx maps navigation payloads.** On link clicks the client router fetches a flat `…/__next.a.b.__PAGE__.txt`, while the export stores it nested (`…/__next.a/b/__PAGE__.txt`). `frontend/nginx.conf` rewrites one into the other; without it, client-side navigation returns 404.
 
 ## What we chose not to build
 - **Speech-to-text.** Audio waits for a person, or for a transcript typed by HR; the AI never scores text that doesn't exist.
