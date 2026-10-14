@@ -7,6 +7,8 @@ Internal HRM app. Candidates answer interview questions by text or audio. An LLM
 
 Architecture, data model, endpoints and design choices: **[STRUCTURE.md](STRUCTURE.md)**.
 
+You can run it natively on Windows (below) or with Docker ([Run with Docker](#run-with-docker)).
+
 ## Set up (Windows, no Docker)
 1. **Install:**
    - Python 3.12 and [uv](https://docs.astral.sh/uv/) (`pip install uv`)
@@ -58,6 +60,44 @@ cd frontend && npm run dev                           # http://localhost:5173
 - **HR:** open http://localhost:5173/hr/login and sign in as `hr.admin@example.com` (or `lan.pham@` / `minh.tran@` / `cto@example.com`) with password `DevOnly-ChangeMe-2026`.
 - **API:** Swagger UI at http://localhost:8000/docs; health at `/api/health`.
 - **Score seeded answers:** with the worker running, `uv run python -m app.scripts.enqueue_scoring` queues the seeded answers.
+
+## Run with Docker
+This needs Docker Desktop (or Docker Engine on EC2) and Node.js 24+ to build the frontend. Python, Postgres and Redis run in containers.
+1. Copy the data pack (Set up, step 2).
+2. Create `backend/.env` (Set up, step 3). It holds the app's secrets: `JWT_SECRET`, `ANTHROPIC_API_KEY` and `SCORER_MODEL`. Its `DATABASE_URL` and `REDIS_URL` are replaced by the ones in the root `.env`.
+3. Copy `.env.example` to `.env` (repo root) and set `POSTGRES_PASSWORD`, using URL-safe characters.
+   - `docker-compose.yml` has no built-in values. Every setting comes from this file: Postgres name, user and password, the connection URLs, `APP_PORT`, `PUBLIC_URL`, `ALLOWED_HOSTS` and `COOKIE_SECURE`.
+   - A missing value stops `docker compose` with a message naming it.
+4. **Build the frontend on your machine.** The image does not build it; it only copies `frontend/build/` into nginx:
+   ```
+   cd frontend
+   npm ci
+   npm run build
+   ```
+   Re-run this after every frontend change, before step 5.
+5. Build, start and seed:
+   ```
+   docker compose up -d --build                         # postgres, redis, migrate, backend, frontend
+   docker compose run --rm backend python -m app.seed   # idempotent
+   ```
+   - The app is at http://localhost:8080.
+   - The candidate link is http://localhost:8080/interview#t=dev-only-token-C9001-do-not-use-in-prod.
+   - Swagger is at http://localhost:8080/docs.
+6. AI scoring worker (optional; paid API calls):
+   ```
+   docker compose --profile worker up -d
+   docker compose exec backend python -m app.scripts.enqueue_scoring
+   ```
+
+How it fits together:
+- **Backend image:** a builder stage creates `/app/.venv` with `uv sync`, using the lockfile bind-mounted and uv's cache as a BuildKit cache mount. The runtime stage copies only `.venv` and the code: no uv, no cache, no `.env`, and it runs as a non-root user.
+  - The dependency layer is rebuilt only when `uv.lock` or `pyproject.toml` change, so a code change rebuilds in seconds.
+  - The same image runs `backend`, `worker` and `migrate`, and is built once.
+- **Startup order:** `migrate` runs `alembic upgrade head` before `backend` starts.
+- **nginx** (the frontend container) serves the host build and proxies `/api` and `/docs` to the backend, so the session cookies stay same-origin.
+- **Ports:** only `APP_PORT` is published.
+- **Data** lives in the named volumes `pgdata`, `redisdata` and `audio`. These survive `docker compose down`, but `down -v` deletes them.
+- **On EC2:** set `PUBLIC_URL` and `ALLOWED_HOSTS` in `.env`, put HTTPS in front, and set `COOKIE_SECURE=true`.
 
 ## Test
 ```

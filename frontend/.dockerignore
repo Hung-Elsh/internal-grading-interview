@@ -1,0 +1,5 @@
+# Allow-list: the image needs only the host build output and the nginx config.
+# Sources, node_modules and secrets never enter the build context.
+*
+!build/
+!nginx.conf

@@ -5,7 +5,7 @@ frontend/  React SPA ──/api (JSON, httpOnly cookies)──> backend/ FastAPI
                                                             │  └─ storage/audio (recordings)
                                                             └─ Redis ──> arq worker ──> Claude API
 ```
-Each request goes route → **authorization chain** (Chain of Responsibility: session, then permission) → thin endpoint → **service class** → SQLAlchemy models. Code: `backend/app/{api,services,models,schemas,scorer,seed,core}`, worker in `backend/app/worker.py`, `frontend/src/{pages,components,api,lib}`. Not in the repo: `.venv/`, `node_modules/`, `frontend/build/`, `backend/storage/`, `.env`.
+Each request goes route → **authorization chain** (Chain of Responsibility: session, then permission) → thin endpoint → **service class** → SQLAlchemy models. Code: `backend/app/{api,services,models,schemas,scorer,seed,core}`, worker in `backend/app/worker.py`, `frontend/src/{pages,components,api,lib}`. Deployment: `docker-compose.yml`, `backend/Dockerfile` (API, worker and migrations share one image), and `frontend/Dockerfile` (nginx serves the SPA and proxies `/api`). Not in the repo: `.venv/`, `node_modules/`, `frontend/build/`, `backend/storage/`, `.env`.
 
 ## Data model
 | Area | Tables (key columns) |
@@ -58,4 +58,4 @@ Copied fields such as `answers.role` and `pipeline_logs.candidate_name` are refr
 - **Admin screens** for users, permissions, roles and questions: these are seeded from JSON. There are also no candidate passwords; magic links only.
 - **`hr_time_log.csv`** analytics and **video** answers. Text and audio only.
 - **Live updates.** No websockets; HR refreshes the Jobs page.
-- **Docker.** Planned for EC2 (phase A7); local setup is native Windows plus Redis in WSL.
+- **Orchestration beyond Compose.** One `docker-compose.yml` (nginx + API + worker + Postgres + Redis) covers local use and a single EC2 host. There's no Kubernetes, no autoscaling, and no managed DB or queue.
