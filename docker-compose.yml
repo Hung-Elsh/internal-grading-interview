@@ -1,0 +1,100 @@
+# Local / EC2 stack. Usage (see README "Run with Docker"):
+#   (cd frontend && npm ci && npm run build)     # the frontend image copies this host build
+#   docker compose up -d --build                 # postgres, redis, migrate, backend, frontend
+#   docker compose run --rm backend python -m app.seed
+#   docker compose --profile worker up -d        # + AI scoring worker (paid Claude API calls)
+#
+# Configuration: every value comes from ./.env (compose variables; template: .env.example) and,
+# for the app's own secrets (JWT_SECRET, ANTHROPIC_API_KEY, SCORER_MODEL, ...), backend/.env.
+# The connection URLs from ./.env override the localhost ones in backend/.env inside containers.
+# Nothing is defaulted here: a missing variable stops `docker compose` with a message.
+
+# Shared by backend, migrate and worker: one image, built once (by the backend service).
+x-backend: &backend
+  image: grading-backend:local
+  env_file:
+    - path: ./backend/.env
+      required: true
+  environment:
+    DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+    REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+    PORTAL_BASE_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+    CORS_ORIGINS: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+    ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS in .env}
+    COOKIE_SECURE: ${COOKIE_SECURE:?set COOKIE_SECURE in .env}
+  volumes:
+    - audio:/app/storage
+    - ./data-mock:/data-mock:ro  # vendor data pack, read by the seed only
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    <<: *backend
+    build: ./backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    profiles: ["worker"]
+    command: ["arq", "app.worker.WorkerSettings"]
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    image: grading-frontend:local
+    ports:
+      - "${APP_PORT:?set APP_PORT in .env}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  audio:

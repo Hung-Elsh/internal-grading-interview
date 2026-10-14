@@ -1,7 +1,9 @@
-"""Test environment: TEST_DATABASE_URL and Redis DB 15, set before any client is created."""
+"""Test environment: TEST_DATABASE_URL, Redis DB 15 and a temporary audio folder, set before any
+client is created, so a test run never touches dev data or dev uploads."""
 
 import asyncio
 import os
+import tempfile
 from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -29,6 +31,8 @@ if TEST_DATABASE_URL:
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 # Throttle/revocation keys from tests never touch the dev Redis database.
 os.environ["REDIS_URL"] = _redis_test_url(_settings.redis_url)
+# Uploads made by tests land in a throwaway folder, never in backend/storage/audio.
+os.environ["AUDIO_STORAGE_DIR"] = tempfile.mkdtemp(prefix="grading-test-audio-")
 for _cached in (get_settings, get_engine, get_sessionmaker, get_redis):
     _cached.cache_clear()
 
