@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRouter } from 'next/navigation'
 
 import { ApiError } from '../api/client'
 import { portalApi, type Candidate, type RoleSession } from '../api/portal'
 import { ErrorNote, Layout } from '../components/Layout'
 import { takeTokenFromHash } from '../lib/magicLink'
+import { routes } from '../lib/routes'
 
 type State = { kind: 'loading' } | { kind: 'invalid' } | { kind: 'ready'; candidate: Candidate; roles: RoleSession[] }
 
@@ -17,7 +18,7 @@ export function InterviewEntry() {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [error, setError] = useState<string | null>(null)
   const started = useRef(false) // StrictMode runs effects twice; the token may be used only once
-  const navigate = useNavigate()
+  const router = useRouter()
 
   useEffect(() => {
     if (started.current) return
@@ -31,10 +32,10 @@ export function InterviewEntry() {
   }, [])
 
   async function open(role: RoleSession) {
-    if (role.status === 'submitted') return navigate(`/interview/result?role=${encodeURIComponent(role.role_id)}`)
+    if (role.status === 'submitted') return router.push(routes.interviewResult(role.role_id))
     try {
       const session = await portalApi.startRole(role.role_id)
-      navigate(`/interview/question?role=${encodeURIComponent(role.role_id)}&index=${session.next_index}`)
+      router.push(routes.question(role.role_id, session.next_index))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the interview.')
     }

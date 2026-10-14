@@ -2,12 +2,24 @@
 
 Internal HRM app. Candidates answer interview questions by text or audio. An LLM scorer (Claude) suggests a 1–4 score with reasons, and HR confirms or overrides it before publishing a result.
 
-- `backend/`: FastAPI, PostgreSQL, Redis and an arq worker (Python 3.12, uv)
-- `frontend/`: React + Vite + TypeScript. The candidate portal is at `/interview` and the HR pages at `/hr`.
+## Tech stack
+| Part | Technology |
+|---|---|
+| Frontend (`frontend/`) | **Next.js 16** (App Router, static export), React 19, TypeScript. Tests with Vitest, lint with oxlint. The candidate area is at `/interview` and the HR area at `/hr`. |
+| Backend (`backend/`) | **Python 3.12**, FastAPI, SQLAlchemy 2 (async, asyncpg) and Alembic, Pydantic settings, argon2 passwords plus a JWT in an httpOnly cookie. Dependencies managed with uv. Tests with pytest. |
+| AI scoring | Background **arq** worker on Redis. Claude through the official Anthropic SDK (`SCORER_MODEL`) with structured JSON output. |
+| Data | **PostgreSQL 16**. **Redis** (job queue, session revocation, login throttle). Audio files on disk or in a Docker volume. |
+| Deployment | Docker Compose: nginx serves the frontend and proxies `/api`, plus the API, worker, Postgres and Redis. |
 
 Architecture, data model, endpoints and design choices: **[STRUCTURE.md](STRUCTURE.md)**.
 
 You can run it natively on Windows (below) or with Docker ([Run with Docker](#run-with-docker)).
+
+## Branches
+1. main: final source code
+2. phase/1.0: init and basic HRM app
+3. phase/2.0: integate with LLM model to giving score suggestion
+4. phase/3.0: refactor with next.js and improve with brief
 
 ## Set up (Windows, no Docker)
 1. **Install:**
@@ -54,12 +66,13 @@ Use one terminal for each of these:
 wsl -d Ubuntu --exec sleep infinity                 # keeps Redis running (check: wsl -d Ubuntu -- redis-cli ping)
 cd backend  && uv run uvicorn app.main:app --port 8000
 cd backend  && uv run arq app.worker.WorkerSettings  # AI scoring worker (optional; paid API calls)
-cd frontend && npm run dev                           # http://localhost:5173
+cd frontend && npm run dev                           # Next.js dev server: http://localhost:5173 (proxies /api to :8000)
 ```
 - **Candidate:** open http://localhost:5173/interview#t=dev-only-token-C9001-do-not-use-in-prod
 - **HR:** open http://localhost:5173/hr/login and sign in as `hr.admin@example.com` (or `lan.pham@` / `minh.tran@` / `cto@example.com`) with password `DevOnly-ChangeMe-2026`.
 - **API:** Swagger UI at http://localhost:8000/docs; health at `/api/health`.
-- **Score seeded answers:** with the worker running, `uv run python -m app.scripts.enqueue_scoring` queues the seeded answers.
+- **AI scoring applies to new answers only.** Answers imported by the seed get a `needs_a_person` job, so HR scores them by hand. An HR transcript on an imported audio answer counts as new content and is queued for the AI.
+- **Manual Retry.** On an imported typed answer, or a failed job, HR can press **Retry** (answer page or AI jobs page) to queue it for the AI. The server decides when Retry is allowed. It is refused for audio with no transcript, empty answers, and answers the AI already flagged.
 
 ## Run with Docker
 This needs Docker Desktop (or Docker Engine on EC2) and Node.js 24+ to build the frontend. Python, Postgres and Redis run in containers.
@@ -68,7 +81,7 @@ This needs Docker Desktop (or Docker Engine on EC2) and Node.js 24+ to build the
 3. Copy `.env.example` to `.env` (repo root) and set `POSTGRES_PASSWORD`, using URL-safe characters.
    - `docker-compose.yml` has no built-in values. Every setting comes from this file: Postgres name, user and password, the connection URLs, `APP_PORT`, `PUBLIC_URL`, `ALLOWED_HOSTS` and `COOKIE_SECURE`.
    - A missing value stops `docker compose` with a message naming it.
-4. **Build the frontend on your machine.** The image does not build it; it only copies `frontend/build/` into nginx:
+4. **Build the frontend on your machine.** `next build` writes a static export to `frontend/build/`, and the image only copies that folder into nginx:
    ```
    cd frontend
    npm ci
@@ -86,7 +99,6 @@ This needs Docker Desktop (or Docker Engine on EC2) and Node.js 24+ to build the
 6. AI scoring worker (optional; paid API calls):
    ```
    docker compose --profile worker up -d
-   docker compose exec backend python -m app.scripts.enqueue_scoring
    ```
 
 How it fits together:
@@ -102,7 +114,7 @@ How it fits together:
 ## Test
 ```
 cd backend  && uv run pytest        # unit + flow tests; needs Postgres (TEST_DATABASE_URL) and Redis
-cd frontend && npx vitest run       # unit tests
+cd frontend && npm test            # unit tests (Vitest)
 cd frontend && npm run lint && npm run build
 ```
 - The backend tests use their own database, Redis DB 15 and a temporary audio folder, so they never touch dev data.

@@ -4,7 +4,8 @@ import type { TreeRole } from '../api/hr'
 import { groupAnswers } from './answerGrouping'
 
 const answer = (id: string, position: number, score: number | null = null) =>
-  ({ answer_id: id, question_id: `Q${position}`, position, answer_type: 'text' as const, score })
+  ({ answer_id: id, question_id: `Q${position}`, position, answer_type: 'text' as const, score,
+     suggested_score: null, job_status: null })
 
 const candidate = (id: string, name: string, answers: ReturnType<typeof answer>[]) => ({
   candidate_id: id, candidate_name: name, session_status: 'submitted' as const, question_count: 6,

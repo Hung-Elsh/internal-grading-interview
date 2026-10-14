@@ -6,6 +6,7 @@ export type SessionStatus = 'not_started' | 'in_progress' | 'submitted'
 export type Outcome = 'advanced' | 'rejected'
 export type JobStatus = 'queued' | 'scored' | 'failed' | 'needs_a_person'
 export const JOB_STATUSES: JobStatus[] = ['queued', 'scored', 'needs_a_person', 'failed']
+export const JOBS_PAGE_SIZE = 10
 export const jobStatusLabel = (status: JobStatus) => status.replace(/_/g, ' ')
 
 export type TreeRole = {
@@ -17,7 +18,15 @@ export type TreeRole = {
     session_status: SessionStatus
     question_count: number
     scored_count: number
-    answers: { answer_id: string; question_id: string; position: number; answer_type: 'text' | 'audio'; score: number | null }[]
+    answers: {
+      answer_id: string
+      question_id: string
+      position: number
+      answer_type: 'text' | 'audio'
+      score: number | null // HR score: the one that counts
+      suggested_score: number | null // latest AI suggestion
+      job_status: JobStatus | null
+    }[]
   }[]
 }
 
@@ -48,7 +57,7 @@ export type AnswerDetail = {
     model: string
     created_at: string
   } | null
-  job: { id: string; status: JobStatus; attempts: number; last_error: string | null } | null
+  job: { id: string; status: JobStatus; attempts: number; last_error: string | null; can_retry: boolean } | null
   current_score: number | null
   current_reason: string | null
   score_history: { score: number; reason: string; scorer: string; created_at: string }[]
@@ -75,7 +84,10 @@ export type JobEntry = {
   created_at: string
   started_at: string | null
   finished_at: string | null
+  can_retry: boolean // server rule: failed, or waiting for a person and never seen by the AI
 }
+
+export type JobPage = { items: JobEntry[]; total: number; page: number; page_size: number }
 
 export type IssuedLink = { candidate_id: string; url: string; expires_at: string }
 
@@ -110,7 +122,8 @@ export const hrApi = {
     request<AnswerDetail>(`/hr/answers/${encodeURIComponent(id)}/transcript`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }),
     }),
-  jobs: (status?: JobStatus) => request<JobEntry[]>(`/hr/jobs?${qs({ status })}`),
+  jobs: (status: JobStatus | undefined, page: number, pageSize = JOBS_PAGE_SIZE) =>
+    request<JobPage>(`/hr/jobs?${qs({ status, page: String(page), page_size: String(pageSize) })}`),
   retryJob: (id: string) => request<JobEntry>(`/hr/jobs/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
   candidates: (q: string) => request<CandidateEntry[]>(`/hr/candidates?${qs({ q })}`),
   issueLink: (id: string) => request<IssuedLink>(`/hr/candidates/${encodeURIComponent(id)}/link`, { method: 'POST' }),

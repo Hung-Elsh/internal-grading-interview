@@ -21,6 +21,7 @@ from app.schemas.hr import (
     CandidateEntryOut,
     IssuedLinkOut,
     JobEntryOut,
+    JobPageOut,
     PublishRequest,
     ResultSummaryOut,
     RoleOut,
@@ -36,7 +37,7 @@ from app.services.hr_results import ResultPublishingService
 from app.services.hr_review import HrReviewService, TreeFilter
 from app.services.hr_scoring import HrScoringService
 from app.services.hr_transcripts import HrTranscriptService
-from app.services.scoring_jobs import ScoringJobService
+from app.services.scoring_jobs import MAX_PAGE_SIZE, ScoringJobService
 
 router = APIRouter(prefix="/hr", tags=["hr"])
 
@@ -102,10 +103,12 @@ async def score_answer(answer_id: Id, body: ScoreRequest, auth: ScoresCreate,
     return AnswerDetailOut.of(await service.detail(answer_id))
 
 
-@router.get("/jobs", response_model=list[JobEntryOut])
+@router.get("/jobs", response_model=JobPageOut)
 async def list_jobs(_: ScoringJobsRead, service: Jobs,
-                    status_filter: Annotated[JobStatus | None, Query(alias="status")] = None) -> list[JobEntryOut]:
-    return [JobEntryOut.of(e) for e in await service.list(status_filter)]
+                    status_filter: Annotated[JobStatus | None, Query(alias="status")] = None,
+                    page: Annotated[int, Query(ge=1)] = 1,
+                    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = 10) -> JobPageOut:
+    return JobPageOut.of(await service.list(status_filter, page, page_size))
 
 
 @router.post("/jobs/{job_id}/retry", response_model=JobEntryOut)
