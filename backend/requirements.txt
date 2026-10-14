@@ -4,8 +4,12 @@ annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
+anthropic==1.13.0
+    # via grading-backend
 anyio==4.15.1
     # via
+    #   anthropic
+    #   httpx2
     #   starlette
     #   watchfiles
 argon2-cffi==25.1.0
@@ -22,18 +26,32 @@ click==8.5.0
     # via
     #   arq
     #   uvicorn
+docstring-parser==0.18.0
+    # via anthropic
 fastapi==0.143.0
     # via grading-backend
 greenlet==3.5.6
     # via sqlalchemy
 h11==0.16.0
-    # via uvicorn
+    # via
+    #   httpcore2
+    #   uvicorn
 hiredis==3.4.2
     # via redis
+httpcore2==2.13.1 ; sys_platform != 'emscripten'
+    # via httpx2
 httptools==0.9.0
     # via uvicorn
+httpx2==2.13.1
+    # via anthropic
+httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
+    # via httpx2
 idna==3.20
-    # via anyio
+    # via
+    #   anyio
+    #   httpx2
+jiter==0.17.0
+    # via anthropic
 mako==1.4.3
     # via alembic
 markupsafe==3.0.4
@@ -44,6 +62,7 @@ pycparser==3.11 ; implementation_name != 'PyPy'
     # via cffi
 pydantic==2.14.1
     # via
+    #   anthropic
     #   fastapi
     #   pydantic-settings
 pydantic-core==2.50.1
@@ -64,17 +83,25 @@ pyyaml==6.0.3
     # via uvicorn
 redis==5.3.1
     # via arq
+sniffio==1.3.1
+    # via anthropic
 sqlalchemy==2.1.4
     # via
     #   alembic
     #   grading-backend
 starlette==1.8.0
     # via fastapi
+truststore==0.10.5 ; sys_platform != 'emscripten'
+    # via
+    #   httpcore2
+    #   httpx2
 typing-extensions==4.16.0
     # via
     #   alembic
+    #   anthropic
     #   anyio
     #   fastapi
+    #   httpx2
     #   opentelemetry-api
     #   pydantic
     #   pydantic-core

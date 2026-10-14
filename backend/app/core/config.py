@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # --- optional ---
     test_database_url: str | None = None
     anthropic_api_key: SecretStr | None = None  # required by the scorer worker (phase A5)
+    # Only for API keys not scoped to a workspace: sent as the anthropic-workspace-id header.
+    anthropic_workspace_id: str | None = None
 
     # --- fallback defaults (non-secret) ---
     scorer_model: str = "claude-opus-5-5"
@@ -59,6 +61,14 @@ class Settings(BaseSettings):
     link_ttl_days: int = 14
     max_score_reason_chars: int = 2_000
     pass_mark: float = 3.0  # questions.md: advance when the average score is 3 or more
+
+    # --- LLM scorer (worker) ---
+    scorer_effort: Literal["low", "medium", "high", "xhigh", "max"] = "high"
+    scorer_max_tokens: int = 16_000
+    scorer_timeout_seconds: float = 300.0
+    scorer_max_attempts: int = 3  # transient API errors (429, 5xx, network) per job, then failed
+    scorer_retry_base_seconds: float = 10.0  # backoff: base * 2^(attempt-1), or the API's retry-after
+    scorer_lease_seconds: int = 600  # a claimed job whose worker died is picked up again after this
 
     @field_validator("jwt_secret")
     @classmethod

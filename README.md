@@ -8,7 +8,7 @@ frontend/   React + Vite + TypeScript
 data-mock/  business-systems-pack (vendor data export, synthetic)
 ```
 
-> Status: phase A4 (HR pages). Sections marked *TODO* are filled in by later phases.
+> Status: phase A5 (AI scorer). Sections marked *TODO* are filled in by later phases.
 
 ## Local setup (Windows, no Docker)
 
@@ -68,11 +68,27 @@ Rows that fail validation (e.g. a role or HR user that can't be resolved) are sk
 ### HR pages
 Sign in at http://localhost:5173/hr/login (DEV ONLY users above).
 - **Answers** (`/hr`): every counted answer, grouped by role and then candidate. Filter by role, search by name or email (matched literally), or show unscored only.
-- **Answer review** (`/hr/answers/<id>`): the question and its 1–4 guide, the answer (text, or a recording download), earlier superseded versions, the AI suggestion (from phase A5), and the score form. Any HR user with `scores.create` can rescore; **the latest score counts** and every score stays in the history.
+- **Answer review** (`/hr/answers/<id>`): the question and its 1–4 guide, the answer (text, or a recording download), earlier superseded versions, the AI job status and suggestion (with Retry for a failed job), and the score form. For an audio answer with no transcript, a user with `answers.write` can type the transcript; saving it queues AI scoring of that text. Any HR user with `scores.create` can rescore; **the latest score counts** and every score stays in the history.
 - **Result** (`/hr/candidates/<id>/result?role=<role>`): the HR average and the suggested outcome (pass mark `PASS_MARK`, default 3). Publish once the interview is submitted and every answer has an HR score. The candidate sees the result on their result page, and a MOCK email is recorded.
+- **AI jobs** (`/hr/jobs`, needs `scoring_jobs.read`): every scoring job with status, attempts and last error; filter by status. `scoring_jobs.write` can **Retry** a failed job.
 - **Candidates** (`/hr/candidates`, needs `candidates.*`): search, and issue or replace a magic link (valid `LINK_TTL_DAYS`). The link is shown **once** and is not stored. Issuing a new link ends the candidate's existing sessions.
 
 Permissions per user are in `backend/app/seed/data/users.json`. `hr.admin` has every permission; the scorers (`lan.pham`, `minh.tran`, `CTO`) can read answers and create scores, but cannot manage candidates or publish results.
+
+### AI scorer (worker)
+The scorer suggests a 1–4 score with a reason per guide level. It never replaces the HR score: HR always decides.
+```
+cd backend
+uv run arq app.worker.WorkerSettings              # needs ANTHROPIC_API_KEY in backend/.env (+ ANTHROPIC_WORKSPACE_ID if the key is not workspace-scoped)
+uv run python -m app.scripts.enqueue_scoring      # queue seeded answers that have no job yet
+```
+- Every new counted answer (portal submit, or an HR transcript) gets a job in `scoring_jobs`. The table is the source of truth; Redis only carries the job id, and the worker re-sends unclaimed queued jobs every minute.
+- **Each queued job is one paid Claude API call** (`SCORER_MODEL`, default `claude-opus-5-5`, effort `SCORER_EFFORT`). The same content under the same prompt version is never scored twice.
+- Job outcomes:
+  - `scored`: the suggestion passed the server checks (every quoted piece of evidence appears in the answer word for word, and the score matches the levels met).
+  - `needs_a_person`: an audio answer with no transcript, an empty answer, or a possible prompt injection. The suggestion is kept and flagged for injection.
+  - `failed`: no suggestion and no default score. This covers: still failing after `SCORER_MAX_ATTEMPTS` temporary API errors, a request the API rejects (such as a bad key), a refusal, or an invalid reply twice.
+- Prompt-injection defences: the rubric sits only in the system prompt, the answer goes in `<candidate_answer>` tags as data, output follows a strict JSON schema, and a server-side phrase check runs alongside the model's own flag.
 
 ### Frontend
 ```
@@ -83,4 +99,4 @@ npx vitest run              # frontend unit tests
 ```
 
 ### TODO (later phases)
-- LLM scorer worker, jobs page with retry, HR transcripts for audio (A5); mock labels review (A6); Docker on EC2 (A7)
+- Mock labels review (A6); Docker on EC2 (A7)

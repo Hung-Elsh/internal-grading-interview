@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 
 import { ApiError } from '../api/client'
-import { hrApi, type HrUser } from '../api/hr'
+import { can, hrApi, type HrUser } from '../api/hr'
 import { HrUserContext } from './hrUser'
 
 /** Guards every /hr page: loads the signed-in user, or sends the browser to the sign-in page. */
@@ -30,6 +30,7 @@ export function HrShell() {
         <nav>
           <NavLink to="/hr" end>Answers</NavLink>
           <NavLink to="/hr/candidates">Candidates</NavLink>
+          {can(user, 'scoring_jobs', 'read') && <NavLink to="/hr/jobs">AI jobs</NavLink>}
         </nav>
         {user && <span className="muted">{user.user_name} · <button className="link" onClick={() => void logout()}>Sign out</button></span>}
       </header>

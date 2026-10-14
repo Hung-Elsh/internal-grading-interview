@@ -4,6 +4,9 @@ export type Flags = { read: boolean; write: boolean; create: boolean; delete: bo
 export type HrUser = { id: string; user_name: string; email: string; permissions: Record<string, Flags> }
 export type SessionStatus = 'not_started' | 'in_progress' | 'submitted'
 export type Outcome = 'advanced' | 'rejected'
+export type JobStatus = 'queued' | 'scored' | 'failed' | 'needs_a_person'
+export const JOB_STATUSES: JobStatus[] = ['queued', 'scored', 'needs_a_person', 'failed']
+export const jobStatusLabel = (status: JobStatus) => status.replace(/_/g, ' ')
 
 export type TreeRole = {
   role_id: string
@@ -45,7 +48,7 @@ export type AnswerDetail = {
     model: string
     created_at: string
   } | null
-  job: { status: 'queued' | 'scored' | 'failed' | 'needs_a_person'; attempts: number; last_error: string | null } | null
+  job: { id: string; status: JobStatus; attempts: number; last_error: string | null } | null
   current_score: number | null
   current_reason: string | null
   score_history: { score: number; reason: string; scorer: string; created_at: string }[]
@@ -57,6 +60,21 @@ export type CandidateEntry = {
   email: string
   link_status: 'active' | 'expired' | 'none'
   link_expires_at: string | null
+}
+
+export type JobEntry = {
+  id: string
+  answer_id: string
+  candidate_name: string
+  role: string | null
+  question_id: string
+  status: JobStatus
+  attempts: number
+  last_error: string | null
+  prompt_version: string
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
 }
 
 export type IssuedLink = { candidate_id: string; url: string; expires_at: string }
@@ -88,6 +106,12 @@ export const hrApi = {
   audioUrl: (id: string) => `/api/hr/answers/${encodeURIComponent(id)}/audio`,
   score: (id: string, score: number, reason: string) =>
     postJson<AnswerDetail>(`/hr/answers/${encodeURIComponent(id)}/scores`, { score, reason }),
+  saveTranscript: (id: string, transcript: string) =>
+    request<AnswerDetail>(`/hr/answers/${encodeURIComponent(id)}/transcript`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }),
+    }),
+  jobs: (status?: JobStatus) => request<JobEntry[]>(`/hr/jobs?${qs({ status })}`),
+  retryJob: (id: string) => request<JobEntry>(`/hr/jobs/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
   candidates: (q: string) => request<CandidateEntry[]>(`/hr/candidates?${qs({ q })}`),
   issueLink: (id: string) => request<IssuedLink>(`/hr/candidates/${encodeURIComponent(id)}/link`, { method: 'POST' }),
   result: (id: string, role: string) =>

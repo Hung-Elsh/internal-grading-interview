@@ -13,6 +13,7 @@ from app.services.candidate_links import CandidateEntry, IssuedLink, LinkStatus
 from app.services.hr_results import ResultSummary
 from app.services.hr_review import AnswerDetail, ScoreEventView, TreeRole
 from app.services.interview import SessionStatus
+from app.services.scoring_jobs import JobEntry
 
 Reason = Annotated[str, Field(min_length=1, max_length=2000), NoNul]
 
@@ -88,13 +89,14 @@ class SuggestionOut(BaseModel):
 
 
 class JobOut(BaseModel):
+    id: str
     status: JobStatus
     attempts: int
     last_error: str | None
 
     @classmethod
     def of(cls, job: ScoringJob) -> "JobOut":
-        return cls(status=job.status, attempts=job.attempts, last_error=job.last_error)
+        return cls(id=job.id, status=job.status, attempts=job.attempts, last_error=job.last_error)
 
 
 class ScoreEventOut(BaseModel):
@@ -145,6 +147,35 @@ class AnswerDetailOut(BaseModel):
 class ScoreRequest(BaseModel):
     score: Annotated[int, Field(ge=1, le=4)]
     reason: Reason
+
+
+class TranscriptRequest(BaseModel):
+    transcript: Annotated[str, Field(min_length=1, max_length=10_000), NoNul]
+
+
+# ---------------- scoring jobs ----------------
+
+class JobEntryOut(BaseModel):
+    id: str
+    answer_id: str
+    candidate_name: str
+    role: str | None
+    question_id: str
+    status: JobStatus
+    attempts: int
+    last_error: str | None
+    prompt_version: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+    @classmethod
+    def of(cls, e: JobEntry) -> "JobEntryOut":
+        j = e.job
+        return cls(id=j.id, answer_id=j.answer_id, candidate_name=e.candidate_name, role=e.role_name,
+                   question_id=e.question_id, status=j.status, attempts=j.attempts, last_error=j.last_error,
+                   prompt_version=j.prompt_version, created_at=j.created_at, started_at=j.started_at,
+                   finished_at=j.finished_at)
 
 
 # ---------------- candidates, links, results ----------------

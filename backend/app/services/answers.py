@@ -1,4 +1,5 @@
-"""Answer submission: validation, idempotency, "latest counts" superseding, audio storage."""
+"""Answer submission: validation, idempotency, "latest counts" superseding, audio storage, and
+queueing AI scoring for the new counted answer."""
 
 import logging
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from app.services.answer_builder import AnswerBuilder
 from app.services.audio_storage import AudioStorage, StoredAudio, UploadedFile
 from app.services.interview import InterviewService
 from app.services.mailer import MockMailer
+from app.services.scoring_jobs import ScoringJobService
 
 logger = logging.getLogger(__name__)
 
@@ -45,11 +47,12 @@ class _Content:
 
 class AnswerSubmissionService:
     def __init__(self, db: AsyncSession, interview: InterviewService, storage: AudioStorage,
-                 mailer: MockMailer, settings: Settings) -> None:
+                 mailer: MockMailer, jobs: ScoringJobService, settings: Settings) -> None:
         self.db = db
         self.interview = interview
         self.storage = storage
         self.mailer = mailer
+        self.jobs = jobs
         self.settings = settings
 
     async def submit(self, candidate: Candidate, command: SubmitAnswerCommand) -> SubmissionResult:
@@ -62,6 +65,7 @@ class AnswerSubmissionService:
                 self._discard(content)
                 return SubmissionResult(existing, created=False)
             answer = await self._store(session, command, content)
+            job = await self.jobs.create_for(answer)
             await self.mailer.send(candidate, f"We received your answer to question {index}",
                                    "Your answer arrived safely. You can change it until you submit the interview.")
             await self.db.commit()
@@ -75,7 +79,8 @@ class AnswerSubmissionService:
             await self.db.rollback()
             self._discard(content)
             raise
-        logger.info("Answer stored answer_id=%s type=%s", answer.id, answer.answer_type)
+        await self.jobs.dispatch(job)
+        logger.info("Answer stored answer_id=%s type=%s job=%s", answer.id, answer.answer_type, job.status.value)
         return SubmissionResult(answer, created=True)
 
     async def _question_index(self, role_id: str, question_id: str) -> int:
