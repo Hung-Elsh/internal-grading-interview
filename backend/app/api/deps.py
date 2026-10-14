@@ -17,11 +17,13 @@ from app.services.hr_auth import HrAuthService, LoginThrottle
 from app.services.hr_results import ResultPublishingService
 from app.services.hr_review import HrReviewService
 from app.services.hr_scoring import HrScoringService
+from app.services.hr_transcripts import HrTranscriptService
 from app.services.interview import InterviewService
 from app.services.mailer import MockMailer
 from app.services.permissions import PermissionService
 from app.services.portal_auth import PortalAuthService
 from app.services.results import CandidateResultService
+from app.services.scoring_jobs import ArqJobQueue, JobQueue, ScoringJobService
 from app.services.session import SessionService
 
 
@@ -71,11 +73,21 @@ def get_audio_storage() -> AudioStorage:
     return AudioStorage(settings.audio_storage_dir, settings.max_audio_bytes)
 
 
+def get_job_queue() -> JobQueue:
+    return ArqJobQueue()
+
+
+def get_scoring_job_service(db: AsyncSession = Depends(get_db),
+                            queue: JobQueue = Depends(get_job_queue)) -> ScoringJobService:
+    return ScoringJobService(db, queue, get_settings())
+
+
 def get_answer_service(db: AsyncSession = Depends(get_db),
                        interview: InterviewService = Depends(get_interview_service),
                        storage: AudioStorage = Depends(get_audio_storage),
-                       mailer: MockMailer = Depends(get_mailer)) -> AnswerSubmissionService:
-    return AnswerSubmissionService(db, interview, storage, mailer, get_settings())
+                       mailer: MockMailer = Depends(get_mailer),
+                       jobs: ScoringJobService = Depends(get_scoring_job_service)) -> AnswerSubmissionService:
+    return AnswerSubmissionService(db, interview, storage, mailer, jobs, get_settings())
 
 
 def get_hr_review_service(db: AsyncSession = Depends(get_db),
@@ -86,6 +98,12 @@ def get_hr_review_service(db: AsyncSession = Depends(get_db),
 def get_hr_scoring_service(db: AsyncSession = Depends(get_db),
                            review: HrReviewService = Depends(get_hr_review_service)) -> HrScoringService:
     return HrScoringService(db, review, get_settings())
+
+
+def get_hr_transcript_service(db: AsyncSession = Depends(get_db),
+                              review: HrReviewService = Depends(get_hr_review_service),
+                              jobs: ScoringJobService = Depends(get_scoring_job_service)) -> HrTranscriptService:
+    return HrTranscriptService(db, review, jobs, get_settings())
 
 
 def get_result_publishing_service(db: AsyncSession = Depends(get_db),

@@ -22,3 +22,11 @@ export function validateAudioFile(file: { name: string; size: number } | null): 
   if (file.size > MAX_AUDIO_BYTES) return `The file is too large (max ${MAX_AUDIO_BYTES / (1024 * 1024)} MB).`
   return null
 }
+
+/** HR transcript of an audio answer: same limit as a typed answer, since it is scored the same way. */
+export function validateTranscript(text: string): string | null {
+  const trimmed = text.trim()
+  if (!trimmed) return 'Type what the candidate says before saving.'
+  if (trimmed.length > MAX_TEXT_CHARS) return `The transcript is too long (max ${MAX_TEXT_CHARS.toLocaleString()} characters).`
+  return null
+}

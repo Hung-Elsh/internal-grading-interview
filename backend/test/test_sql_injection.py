@@ -1,4 +1,4 @@
-"""SQL injection tests for every user-controlled input (A2/A3; extend for A4, A5).
+"""SQL injection tests for every user-controlled input (A2/A3/A4/A5; extend in later phases).
 
 Each payload is sent to each injection point. A safe API answers with a normal 4xx/2xx (never
 500), never bypasses auth, never stalls (time-based payloads), stores text answers literally,
@@ -20,7 +20,7 @@ from app.core.config import BACKEND_DIR
 from app.core.db import get_sessionmaker
 from app.main import app
 from test.conftest import requires_db
-from test.portal_helpers import PortalCandidate, create_candidate, delete_candidate
+from test.portal_helpers import M4A, PortalCandidate, create_candidate, delete_candidate
 
 pytestmark = [requires_db, pytest.mark.usefixtures("seeded", "clean_redis")]
 
@@ -53,6 +53,8 @@ INTEGRITY_QUERIES = {
     "questions": "SELECT id, question_text FROM questions ORDER BY id",
     "position_roles": "SELECT id, role_name FROM position_roles ORDER BY id",
     "seed_answers": "SELECT id, transcript, submission_state FROM answers WHERE id ~ '^A[0-9]+$' ORDER BY id",
+    "seed_jobs": "SELECT id, status, attempts FROM scoring_jobs WHERE answer_id ~ '^A[0-9]+$' ORDER BY id",
+    "llm_scores": "SELECT id, score, reason FROM llm_scores ORDER BY id",
 }
 
 
@@ -245,6 +247,7 @@ async def test_hr_search_and_filters(hr_client: httpx.AsyncClient, baseline: dic
         hr_client.get("/api/hr/answers/tree", params={"role": payload}),
         hr_client.get("/api/hr/candidates", params={"q": payload}),
         hr_client.get("/api/hr/candidates/C2041/result", params={"role": payload}),
+        hr_client.get("/api/hr/jobs", params={"status": payload}),
     ]
     for request in requests:
         response = await _timed(request)
@@ -261,6 +264,8 @@ async def test_hr_path_identifiers(hr_client: httpx.AsyncClient, baseline: dict[
         hr_client.get(f"/api/hr/answers/{segment}"),
         hr_client.get(f"/api/hr/answers/{segment}/audio"),
         hr_client.post(f"/api/hr/answers/{segment}/scores", json={"score": 3, "reason": "ok"}),
+        hr_client.put(f"/api/hr/answers/{segment}/transcript", json={"transcript": "ok"}),
+        hr_client.post(f"/api/hr/jobs/{segment}/retry"),
         hr_client.post(f"/api/hr/candidates/{segment}/link"),
         hr_client.get(f"/api/hr/candidates/{segment}/result", params={"role": ROLE}),
         hr_client.post(f"/api/hr/candidates/{segment}/result",
@@ -294,6 +299,36 @@ async def test_hr_score_reason_is_stored_literally(hr_client: httpx.AsyncClient,
 
 async def test_hr_score_reason_with_nul_byte_is_rejected(hr_client: httpx.AsyncClient) -> None:
     response = await hr_client.post("/api/hr/answers/A001/scores", json={"score": 2, "reason": "a\x00b"})
+
+    _assert_safe(response, allowed={422})
+
+
+# ---------------- A5: HR transcripts and scoring jobs ----------------
+
+@pytest.fixture
+async def audio_answer_id(cand_client: tuple[httpx.AsyncClient, PortalCandidate]) -> str:
+    client, _ = cand_client
+    response = await client.post("/api/portal/answers", headers={"Idempotency-Key": uuid.uuid4().hex},
+                                 data={"role_id": ROLE, "question_id": "Q1", "answer_type": "audio"},
+                                 files={"audio": ("a.m4a", M4A, "audio/mp4")})
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+@pytest.mark.parametrize("payload", [p for p in PAYLOADS if "\x00" not in p], ids=PAYLOAD_IDS[:-1])
+async def test_hr_transcript_is_stored_literally(hr_client: httpx.AsyncClient, audio_answer_id: str,
+                                                 baseline: dict[str, str], payload: str) -> None:
+    saved = await _timed(hr_client.put(f"/api/hr/answers/{audio_answer_id}/transcript",
+                                       json={"transcript": payload}))
+
+    _assert_safe(saved, allowed={200})
+    assert saved.json()["answer"]["text"] == payload.strip()
+    assert saved.json()["job"]["status"] == "queued"  # queued for the worker; nothing is scored inline
+    assert await _fingerprint() == baseline
+
+
+async def test_hr_transcript_with_nul_byte_is_rejected(hr_client: httpx.AsyncClient, audio_answer_id: str) -> None:
+    response = await hr_client.put(f"/api/hr/answers/{audio_answer_id}/transcript", json={"transcript": "a\x00b"})
 
     _assert_safe(response, allowed={422})
 

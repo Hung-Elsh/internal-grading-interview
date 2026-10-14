@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_AUDIO_BYTES, MAX_TEXT_CHARS, validateAudioFile, validateTextAnswer } from './answerValidation'
+import { MAX_AUDIO_BYTES, MAX_TEXT_CHARS, validateAudioFile, validateTextAnswer, validateTranscript } from './answerValidation'
 
 describe('validateTextAnswer', () => {
   it('accepts a normal answer', () => {
@@ -31,5 +31,13 @@ describe('validateAudioFile', () => {
     expect(validateAudioFile(null)).toMatch(/choose/)
     expect(validateAudioFile({ name: 'a.m4a', size: 0 })).toMatch(/empty/)
     expect(validateAudioFile({ name: 'a.m4a', size: MAX_AUDIO_BYTES + 1 })).toMatch(/too large/)
+  })
+})
+
+describe('validateTranscript', () => {
+  it('accepts typed speech and rejects blank or oversized text', () => {
+    expect(validateTranscript('  I cut scope and shipped on time.  ')).toBeNull()
+    expect(validateTranscript('   ')).toMatch(/Type what the candidate says/)
+    expect(validateTranscript('x'.repeat(MAX_TEXT_CHARS + 1))).toMatch(/too long/)
   })
 })

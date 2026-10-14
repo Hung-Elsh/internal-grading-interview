@@ -1,7 +1,8 @@
 """Cross-phase Chain-of-Responsibility tests.
 
-A2 (sessions, revocation, link binding, scopes) x A3 (portal endpoints): every route runs its
-authorization chain first; a rejected request never reaches the endpoint or touches data.
+A2 (sessions, revocation, link binding, scopes) x A3 (portal endpoints) x A4 (HR pages) x A5 (AI
+scoring jobs, HR transcripts): every route runs its authorization chain first; a rejected request
+never reaches the endpoint, touches data, or queues a scoring job.
 """
 
 import uuid
@@ -19,7 +20,7 @@ from app.core.db import get_sessionmaker
 from app.core.redis import get_redis
 from app.core.security import hash_token
 from app.main import app
-from app.models import Answer, AnswerSession, Candidate
+from app.models import Answer, AnswerSession, Candidate, ScoringJob
 from test.conftest import requires_db
 from test.portal_helpers import M4A, PortalCandidate, create_candidate, delete_candidate
 
@@ -165,6 +166,12 @@ HR_A4_ROUTES = [
     ("GET", "/api/hr/candidates/C2041/result", {"params": {"role": "backend-engineer"}}, "results.read"),
     ("POST", "/api/hr/candidates/C2041/result", {"json": {}}, "results.create"),
 ]
+# A5: AI scoring jobs and HR transcripts (same rule: allowed calls stop at a 404/422, no data changes).
+HR_A5_ROUTES = [
+    ("GET", "/api/hr/jobs", {"params": {"status": "not-a-status"}}, "scoring_jobs.read"),
+    ("POST", "/api/hr/jobs/NO-SUCH-JOB/retry", {}, "scoring_jobs.write"),
+    ("PUT", "/api/hr/answers/A031/transcript", {"json": {}}, "answers.write"),
+]
 GRANTS = {
     "hr": {"answers.read", "scores.read", "scores.write", "scores.create", "scoring_jobs.read",
            "scoring_jobs.write", "results.read"},
@@ -174,9 +181,9 @@ GRANTS = {
 HR_USERS = set(GRANTS)
 
 
-@pytest.mark.parametrize("route", HR_A4_ROUTES, ids=_route_id)
+@pytest.mark.parametrize("route", HR_A4_ROUTES + HR_A5_ROUTES, ids=_route_id)
 @pytest.mark.parametrize("who", ALL_IDENTITIES)
-async def test_hr_a4_routes_check_session_then_permission(identities: Identities, route: tuple, who: str) -> None:
+async def test_hr_routes_check_session_then_permission(identities: Identities, route: tuple, who: str) -> None:
     method, path, kwargs, permission = route
 
     response = await _call(method, path, identities.cookies[who], **kwargs)
@@ -249,6 +256,24 @@ async def test_rejected_upload_never_reaches_storage_or_db(identities: Identitie
     assert await _answer_count() == before
 
 
+async def test_rejected_identities_never_queue_scoring_jobs(identities: Identities) -> None:
+    """A2 x A3 x A5: a submission or transcript the chain rejects creates no job and no suggestion."""
+    before = await _job_count()
+
+    for who in ("anonymous", "tampered", "hr", "candidate_link_expired", "candidate_link_reissued",
+                "candidate_logged_out"):
+        submit = await _call("POST", "/api/portal/answers", identities.cookies[who],
+                             headers={"Idempotency-Key": uuid.uuid4().hex},
+                             data={"role_id": ROLE, "question_id": "Q1", "answer_type": "text", "text": "x"})
+        assert submit.status_code == 401
+    for who in ("anonymous", "candidate", "hr"):  # hr = lan.pham: no answers.write
+        transcript = await _call("PUT", "/api/hr/answers/A031/transcript", identities.cookies[who],
+                                 json={"transcript": "typed by someone without the right"})
+        assert transcript.status_code in DENIED
+
+    assert await _job_count() == before
+
+
 async def test_portal_session_cannot_be_started_by_a_rejected_identity(identities: Identities) -> None:
     expired = identities.candidates[1]
 
@@ -297,6 +322,11 @@ async def test_hr_logout_does_not_affect_candidate_sessions(identities: Identiti
     response = await _call("GET", "/api/portal/me", identities.cookies["candidate"])
 
     assert response.status_code == 200
+
+
+async def _job_count() -> int:
+    async with get_sessionmaker()() as db:
+        return int(await db.scalar(select(func.count()).select_from(ScoringJob)) or 0)
 
 
 async def _answer_count() -> int:

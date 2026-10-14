@@ -4,7 +4,9 @@ import { Link, useParams } from 'react-router-dom'
 import { can, hrApi, type AnswerDetail } from '../../api/hr'
 import { Section } from '../../components/HrLayout'
 import { useHrUser } from '../../components/hrUser'
+import { JobBadge } from '../../components/JobBadge'
 import { ErrorNote } from '../../components/Layout'
+import { validateTranscript } from '../../lib/answerValidation'
 import { validateScoreForm } from '../../lib/scoreValidation'
 
 function AnswerContent({ detail }: { detail: AnswerDetail }) {
@@ -21,10 +23,66 @@ function AnswerContent({ detail }: { detail: AnswerDetail }) {
   return answer.text ? <blockquote className="answer-text">{answer.text}</blockquote> : <p className="muted">Empty answer.</p>
 }
 
+function TranscriptForm({ detail, onSaved }: { detail: AnswerDetail; onSaved: (d: AnswerDetail) => void }) {
+  const [text, setText] = useState(detail.answer.text ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    const problem = validateTranscript(text)
+    setError(problem)
+    if (problem) return
+    setBusy(true)
+    try {
+      onSaved(await hrApi.saveTranscript(detail.answer.id, text))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the transcript.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="answer-form" onSubmit={(e) => void submit(e)}>
+      <label>Transcript (typed by HR; the AI scores this text)
+        <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <ErrorNote message={error} />
+      <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save transcript and queue AI scoring'}</button>
+    </form>
+  )
+}
+
+function JobStatusLine({ detail, canRetry, onRetried }: {
+  detail: AnswerDetail; canRetry: boolean; onRetried: () => void
+}) {
+  const { job } = detail
+  const [error, setError] = useState<string | null>(null)
+  if (!job) return <p className="muted">No AI scoring job for this answer.</p>
+
+  async function retry(id: string) {
+    try {
+      await hrApi.retryJob(id)
+      onRetried()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not retry the job.')
+    }
+  }
+
+  return (
+    <>
+      <p>AI scoring: <JobBadge status={job.status} /> <span className="muted">· {job.attempts} attempt(s)</span>
+        {job.status === 'failed' && canRetry && <> <button className="small" onClick={() => void retry(job.id)}>Retry</button></>}</p>
+      {job.last_error && <p className="muted">{job.last_error}</p>}
+      <ErrorNote message={error} />
+    </>
+  )
+}
+
 function Suggestion({ detail }: { detail: AnswerDetail }) {
-  const { suggestion, job } = detail
+  const { suggestion } = detail
   if (!suggestion) {
-    return <p className="muted">No AI suggestion yet{job ? ` (job ${job.status.replace(/_/g, ' ')})` : ''}.</p>
+    return <p className="muted">No AI suggestion{detail.job?.status === 'failed' ? ': the job failed, so there is no score.' : ' yet.'}</p>
   }
   return (
     <>
@@ -87,6 +145,11 @@ export function AnswerReview() {
       setError(e instanceof Error ? e.message : 'Could not load the answer.'))
   }, [answerId])
 
+  function reload() {
+    hrApi.answer(answerId).then(setDetail).catch((e: unknown) =>
+      setError(e instanceof Error ? e.message : 'Could not load the answer.'))
+  }
+
   if (!detail) return <><ErrorNote message={error} />{!error && <p>Loading…</p>}</>
   const superseded = detail.answer.submission_state === 'superseded'
 
@@ -102,6 +165,9 @@ export function AnswerReview() {
       <Section title="Answer">
         {superseded && <p className="error">This submission was replaced by a newer one and does not count.</p>}
         <AnswerContent detail={detail} />
+        {!superseded && detail.answer.answer_type === 'audio' && can(user, 'answers', 'write') && (
+          <TranscriptForm key={detail.answer.text ?? ''} detail={detail} onSaved={setDetail} />
+        )}
         <p className="muted">Submitted {new Date(detail.answer.submitted_at).toLocaleString()}</p>
         {detail.earlier_versions.length > 0 && (
           <details><summary>{detail.earlier_versions.length} other version(s)</summary>
@@ -111,7 +177,10 @@ export function AnswerReview() {
           </details>
         )}
       </Section>
-      <Section title="AI suggestion"><Suggestion detail={detail} /></Section>
+      <Section title="AI suggestion">
+        <JobStatusLine detail={detail} canRetry={can(user, 'scoring_jobs', 'write')} onRetried={reload} />
+        <Suggestion detail={detail} />
+      </Section>
       <Section title="HR score">
         <p>Current score: <strong>{detail.current_score ?? 'not scored'}</strong>{detail.current_reason && ` — ${detail.current_reason}`}</p>
         {!superseded && can(user, 'scores', 'create') && <ScoreForm answerId={detail.answer.id} onSaved={setDetail} />}

@@ -1,4 +1,5 @@
-"""HR endpoints: answer tree and detail, audio download, scoring, candidates, links, results."""
+"""HR endpoints: answer tree and detail, audio download, transcripts, scoring, AI scoring jobs,
+candidates, links, results."""
 
 from typing import Annotated
 
@@ -11,24 +12,31 @@ from app.api.deps import (
     get_candidate_link_service,
     get_hr_review_service,
     get_hr_scoring_service,
+    get_hr_transcript_service,
     get_result_publishing_service,
+    get_scoring_job_service,
 )
 from app.schemas.hr import (
     AnswerDetailOut,
     CandidateEntryOut,
     IssuedLinkOut,
+    JobEntryOut,
     PublishRequest,
     ResultSummaryOut,
     RoleOut,
     ScoreRequest,
+    TranscriptRequest,
     TreeRoleOut,
 )
+from app.models.enums import JobStatus
 from app.schemas.types import NoNul
 from app.services.audio_storage import AudioStorage
 from app.services.candidate_links import CandidateLinkService
 from app.services.hr_results import ResultPublishingService
 from app.services.hr_review import HrReviewService, TreeFilter
 from app.services.hr_scoring import HrScoringService
+from app.services.hr_transcripts import HrTranscriptService
+from app.services.scoring_jobs import ScoringJobService
 
 router = APIRouter(prefix="/hr", tags=["hr"])
 
@@ -37,11 +45,15 @@ OptionalText = Annotated[str | None, Query(max_length=100), NoNul]
 Review = Annotated[HrReviewService, Depends(get_hr_review_service)]
 Results = Annotated[ResultPublishingService, Depends(get_result_publishing_service)]
 Links = Annotated[CandidateLinkService, Depends(get_candidate_link_service)]
+Jobs = Annotated[ScoringJobService, Depends(get_scoring_job_service)]
 
 
 # Authorization policies (Chain of Responsibility), one per permission.action used below.
 AnswersRead = Annotated[AuthContext, Depends(authorize(hr(("answers", "read"))))]
+AnswersWrite = Annotated[AuthContext, Depends(authorize(hr(("answers", "write"))))]
 ScoresCreate = Annotated[AuthContext, Depends(authorize(hr(("scores", "create"))))]
+ScoringJobsRead = Annotated[AuthContext, Depends(authorize(hr(("scoring_jobs", "read"))))]
+ScoringJobsWrite = Annotated[AuthContext, Depends(authorize(hr(("scoring_jobs", "write"))))]
 CandidatesRead = Annotated[AuthContext, Depends(authorize(hr(("candidates", "read"))))]
 CandidatesWrite = Annotated[AuthContext, Depends(authorize(hr(("candidates", "write"))))]
 ResultsRead = Annotated[AuthContext, Depends(authorize(hr(("results", "read"))))]
@@ -74,12 +86,31 @@ async def answer_audio(answer_id: Id, _: AnswersRead, service: Review,
     return FileResponse(path, filename=path.name, media_type="application/octet-stream")
 
 
+@router.put("/answers/{answer_id}/transcript", response_model=AnswerDetailOut)
+async def save_transcript(answer_id: Id, body: TranscriptRequest, auth: AnswersWrite,
+                          transcripts: Annotated[HrTranscriptService, Depends(get_hr_transcript_service)],
+                          service: Review) -> AnswerDetailOut:
+    await transcripts.save(auth.current_user, answer_id, body.transcript)
+    return AnswerDetailOut.of(await service.detail(answer_id))
+
+
 @router.post("/answers/{answer_id}/scores", response_model=AnswerDetailOut, status_code=status.HTTP_201_CREATED)
 async def score_answer(answer_id: Id, body: ScoreRequest, auth: ScoresCreate,
                        scoring: Annotated[HrScoringService, Depends(get_hr_scoring_service)],
                        service: Review) -> AnswerDetailOut:
     await scoring.score(auth.current_user, answer_id, body.score, body.reason)
     return AnswerDetailOut.of(await service.detail(answer_id))
+
+
+@router.get("/jobs", response_model=list[JobEntryOut])
+async def list_jobs(_: ScoringJobsRead, service: Jobs,
+                    status_filter: Annotated[JobStatus | None, Query(alias="status")] = None) -> list[JobEntryOut]:
+    return [JobEntryOut.of(e) for e in await service.list(status_filter)]
+
+
+@router.post("/jobs/{job_id}/retry", response_model=JobEntryOut)
+async def retry_job(job_id: Id, _: ScoringJobsWrite, service: Jobs) -> JobEntryOut:
+    return JobEntryOut.of(await service.retry(job_id))
 
 
 @router.get("/candidates", response_model=list[CandidateEntryOut])

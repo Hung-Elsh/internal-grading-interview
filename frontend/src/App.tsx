@@ -6,6 +6,7 @@ import { AnswerTree } from './pages/hr/AnswerTree'
 import { CandidateResult } from './pages/hr/CandidateResult'
 import { Candidates } from './pages/hr/Candidates'
 import { HrLogin } from './pages/hr/HrLogin'
+import { Jobs } from './pages/hr/Jobs'
 import { InterviewEntry } from './pages/InterviewEntry'
 import { QuestionRoute } from './pages/QuestionPage'
 import { ResultPage } from './pages/ResultPage'
@@ -22,6 +23,7 @@ function App() {
         <Route path="answers/:answerId" element={<AnswerReview />} />
         <Route path="candidates" element={<Candidates />} />
         <Route path="candidates/:candidateId/result" element={<CandidateResult />} />
+        <Route path="jobs" element={<Jobs />} />
       </Route>
       <Route path="*" element={<Navigate to="/interview" replace />} />
     </Routes>
