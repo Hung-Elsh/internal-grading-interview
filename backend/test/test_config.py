@@ -40,3 +40,9 @@ def test_csv_lists_and_paths_parse_from_env(monkeypatch: pytest.MonkeyPatch, tmp
     assert settings.cors_origins == ["https://a.example", "https://b.example"]
     assert settings.allowed_hosts == ["api.example"]
     assert settings.audio_storage_dir == tmp_path
+
+
+def test_test_runs_never_write_to_dev_storage() -> None:
+    from app.core.config import get_settings
+
+    assert get_settings().audio_storage_dir != BACKEND_DIR / "storage" / "audio"
