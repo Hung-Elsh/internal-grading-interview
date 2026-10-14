@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 import { ApiError } from '../api/client'
 import { portalApi, type AnswerInput, type QuestionPage as Page } from '../api/portal'
 import { AnswerForm } from '../components/AnswerForm'
 import { ErrorNote, Layout } from '../components/Layout'
+import { routes } from '../lib/routes'
 
 /** Route entry: a new key per (role, index) remounts the page with fresh state on navigation. */
 export function QuestionRoute() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const roleId = params.get('role') ?? ''
   const index = Number(params.get('index') ?? '1')
   return <QuestionPage key={`${roleId}:${index}`} roleId={roleId} index={index} />
 }
 
 function QuestionPage({ roleId, index }: { roleId: string; index: number }) {
-  const navigate = useNavigate()
+  const router = useRouter()
   const [page, setPage] = useState<Page | null>(null)
   const [answered, setAnswered] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -27,9 +29,9 @@ function QuestionPage({ roleId, index }: { roleId: string; index: number }) {
     .then(async (session) => ({ answered: session.answered_count, page: await portalApi.question(roleId, index) }))
     .then(({ answered: count, page: loaded }) => { setAnswered(count); setPage(loaded) })
     .catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 401) navigate('/interview')
+      if (e instanceof ApiError && e.status === 401) router.push('/interview')
       else setError(e instanceof Error ? e.message : 'Could not load the question.')
-    }), [roleId, index, navigate])
+    }), [roleId, index, router])
 
   useEffect(() => { void load() }, [load])
 
@@ -52,14 +54,14 @@ function QuestionPage({ roleId, index }: { roleId: string; index: number }) {
   async function finish() {
     try {
       await portalApi.finish(roleId)
-      navigate(`/interview/result?role=${encodeURIComponent(roleId)}`)
+      router.push(routes.interviewResult(roleId))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not submit the interview.')
     }
   }
 
   if (!page) return <Layout title="Question"><ErrorNote message={error} />{!error && <p>Loading…</p>}</Layout>
-  const link = (i: number) => `/interview/question?role=${encodeURIComponent(roleId)}&index=${i}`
+  const link = (i: number) => routes.question(roleId, i)
   const locked = page.session_status === 'submitted'
 
   return (
@@ -74,16 +76,16 @@ function QuestionPage({ roleId, index }: { roleId: string; index: number }) {
       {notice && <p className="success" role="status">{notice}</p>}
       <ErrorNote message={error} />
       {locked ? (
-        <p>This interview has been submitted. <Link to={`/interview/result?role=${encodeURIComponent(roleId)}`}>View result</Link></p>
+        <p>This interview has been submitted. <Link href={routes.interviewResult(roleId)}>View result</Link></p>
       ) : (
         <AnswerForm key={page.question.id} initialText={page.answer?.text ?? ''} saving={saving}
           onSubmit={(input) => void save(input)} onChange={() => { attemptKey.current = crypto.randomUUID() }} />
       )}
       <nav className="question-nav">
-        <span className="nav-prev">{page.index > 1 && <Link to={link(page.index - 1)}>← Previous</Link>}</span>
+        <span className="nav-prev">{page.index > 1 && <Link href={link(page.index - 1)}>← Previous</Link>}</span>
         <span className="nav-progress muted">{answered}/{page.total} answered</span>
         <span className="nav-next">
-          {page.index < page.total ? <Link to={link(page.index + 1)}>Next →</Link>
+          {page.index < page.total ? <Link href={link(page.index + 1)}>Next →</Link>
             : !locked && <button onClick={() => void finish()} disabled={answered < page.total}>Submit interview</button>}
         </span>
       </nav>

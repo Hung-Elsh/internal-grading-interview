@@ -1,4 +1,7 @@
-"""Seed stage for data-pack answers: answer sessions, answers, and audio files."""
+"""Seed stage for data-pack answers: answer sessions, answers, audio files, and their scoring jobs.
+
+Imported answers are not sent to the AI scorer: each counted one gets a `needs_a_person` job, so HR
+sees it in the Jobs list and scores it by hand. AI scoring runs only for answers submitted later."""
 
 import shutil
 from collections import defaultdict
@@ -7,12 +10,17 @@ from pathlib import Path
 from typing import Any
 
 from app.core.security import content_hash
-from app.models import Answer, AnswerSession
-from app.models.enums import AnswerType, TranscriptSource
+from sqlalchemy import select
+
+from app.models import Answer, AnswerSession, ScoringJob
+from app.models.enums import AnswerType, JobStatus, SubmissionState, TranscriptSource
+from app.scorer.prompt import PROMPT_VERSION
 from app.seed.context import SeedContext, Upserter
 from app.seed.pack import assign_submission_states, parse_datetime
+from app.services.scoring_jobs import IMPORTED, job_content_key, no_text_reason, scored_text
 
 SOURCE = "answers/*.json"
+JOBS_SOURCE = "scoring_jobs (imported answers)"
 
 
 def _validate(ctx: SeedContext, raw: dict[str, Any], answers_dir: Path) -> dict[str, Any]:
@@ -88,4 +96,21 @@ async def seed_answers(ctx: SeedContext, raw_answers: list[dict[str, Any]], answ
         values = _answer_values(answer, session_id, audio_hash)
         rows.put(answer["answer_id"], values | {"submission_state": states[answer["answer_id"]]})
         ctx.report.imported(SOURCE)
+    await ctx.session.flush()
+
+
+async def seed_scoring_jobs(ctx: SeedContext, answer_ids: list[str]) -> None:
+    """One needs_a_person job per counted imported answer that has no job yet (idempotent)."""
+    has_job = set((await ctx.session.scalars(select(ScoringJob.answer_id).where(
+        ScoringJob.answer_id.in_(answer_ids), ScoringJob.prompt_version == PROMPT_VERSION))).all())
+    answers = (await ctx.session.scalars(select(Answer).where(
+        Answer.id.in_(answer_ids), Answer.submission_state == SubmissionState.COUNTED))).all()
+    for answer in answers:
+        if answer.id in has_job:
+            continue
+        reason = IMPORTED if scored_text(answer) else no_text_reason(answer)
+        ctx.session.add(ScoringJob(answer_id=answer.id, content_hash=job_content_key(answer),
+                                   prompt_version=PROMPT_VERSION, status=JobStatus.NEEDS_A_PERSON,
+                                   attempts=0, last_error=reason))
+        ctx.report.imported(JOBS_SOURCE)
     await ctx.session.flush()

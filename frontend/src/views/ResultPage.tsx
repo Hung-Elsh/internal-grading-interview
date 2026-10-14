@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 
 import { portalApi, type Result } from '../api/portal'
 import { ErrorNote, Layout } from '../components/Layout'
 
 export function ResultPage() {
-  const [params] = useSearchParams()
+  const params = useSearchParams()
   const roleId = params.get('role') ?? ''
   const [result, setResult] = useState<Result | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -20,7 +21,7 @@ export function ResultPage() {
   return (
     <Layout title={`${result.role_name} interview`}>
       {result.session_status !== 'submitted' && (
-        <p>You have not submitted this interview yet. <Link to="/interview">Back to roles</Link></p>
+        <p>You have not submitted this interview yet. <Link href="/interview">Back to roles</Link></p>
       )}
       {result.session_status === 'submitted' && result.status === 'pending' && (
         <p className="success">Your answers were received. HR is reviewing them; this page will show the result once it is ready.</p>
@@ -32,7 +33,7 @@ export function ResultPage() {
           {result.published_at && <p className="muted">Published {new Date(result.published_at).toLocaleString()}</p>}
         </div>
       )}
-      <p><Link to="/interview">← All roles</Link></p>
+      <p><Link href="/interview">← All roles</Link></p>
     </Layout>
   )
 }

@@ -248,6 +248,8 @@ async def test_hr_search_and_filters(hr_client: httpx.AsyncClient, baseline: dic
         hr_client.get("/api/hr/candidates", params={"q": payload}),
         hr_client.get("/api/hr/candidates/C2041/result", params={"role": payload}),
         hr_client.get("/api/hr/jobs", params={"status": payload}),
+        hr_client.get("/api/hr/jobs", params={"page": payload}),
+        hr_client.get("/api/hr/jobs", params={"page_size": payload}),
     ]
     for request in requests:
         response = await _timed(request)

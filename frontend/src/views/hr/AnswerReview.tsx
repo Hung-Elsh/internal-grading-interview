@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 
 import { can, hrApi, type AnswerDetail } from '../../api/hr'
 import { Section } from '../../components/HrLayout'
@@ -7,6 +8,7 @@ import { useHrUser } from '../../components/hrUser'
 import { JobBadge } from '../../components/JobBadge'
 import { ErrorNote } from '../../components/Layout'
 import { validateTranscript } from '../../lib/answerValidation'
+import { routes } from '../../lib/routes'
 import { validateScoreForm } from '../../lib/scoreValidation'
 
 function AnswerContent({ detail }: { detail: AnswerDetail }) {
@@ -72,7 +74,7 @@ function JobStatusLine({ detail, canRetry, onRetried }: {
   return (
     <>
       <p>AI scoring: <JobBadge status={job.status} /> <span className="muted">· {job.attempts} attempt(s)</span>
-        {job.status === 'failed' && canRetry && <> <button className="small" onClick={() => void retry(job.id)}>Retry</button></>}</p>
+        {job.can_retry && canRetry && <> <button className="small" onClick={() => void retry(job.id)}>Retry</button></>}</p>
       {job.last_error && <p className="muted">{job.last_error}</p>}
       <ErrorNote message={error} />
     </>
@@ -135,7 +137,7 @@ function ScoreForm({ answerId, onSaved }: { answerId: string; onSaved: (d: Answe
 }
 
 export function AnswerReview() {
-  const { answerId = '' } = useParams()
+  const answerId = useSearchParams().get('id') ?? ''
   const user = useHrUser()
   const [detail, setDetail] = useState<AnswerDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -155,7 +157,7 @@ export function AnswerReview() {
 
   return (
     <>
-      <p><Link to="/hr">← All answers</Link></p>
+      <p><Link href="/hr">← All answers</Link></p>
       <h1>{detail.candidate.name} · {detail.role.name} · Q{detail.position}/{detail.question_count}</h1>
       <Section title={`${detail.question.id}. ${detail.question.text}`}>
         <table className="rubric"><tbody>
@@ -172,7 +174,7 @@ export function AnswerReview() {
         {detail.earlier_versions.length > 0 && (
           <details><summary>{detail.earlier_versions.length} other version(s)</summary>
             <ul>{detail.earlier_versions.map((v) => (
-              <li key={v.id}><Link to={`/hr/answers/${encodeURIComponent(v.id)}`}>{new Date(v.submitted_at).toLocaleString()}</Link> · {v.submission_state}</li>
+              <li key={v.id}><Link href={routes.answer(v.id)}>{new Date(v.submitted_at).toLocaleString()}</Link> · {v.submission_state}</li>
             ))}</ul>
           </details>
         )}

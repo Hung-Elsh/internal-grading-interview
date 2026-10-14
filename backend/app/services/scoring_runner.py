@@ -17,9 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.security import content_hash
 from app.models import Answer, LlmScore, Question, ScoringJob
-from app.models.enums import AnswerType, JobStatus, SubmissionState
+from app.models.enums import JobStatus, SubmissionState
 from app.scorer.claude import Scorer, ScorerError, ScoreResult, ScoringRequest, TransientScorerError
-from app.services.scoring_jobs import EMPTY_ANSWER, NO_TRANSCRIPT, ScoringJobService, scored_text
+from app.services.scoring_jobs import ScoringJobService, no_text_reason, scored_text
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ class ScoringRunner:
         if answer is None or answer.submission_state is not SubmissionState.COUNTED:
             return await self._finish(job, JobStatus.FAILED, SUPERSEDED)
         if text is None:
-            return await self._finish(job, JobStatus.NEEDS_A_PERSON, NO_TRANSCRIPT if answer.answer_type is AnswerType.AUDIO else EMPTY_ANSWER)
+            return await self._finish(job, JobStatus.NEEDS_A_PERSON, no_text_reason(answer))
         if content_hash(text) != job.content_hash:
             return await self._finish(job, JobStatus.FAILED, CONTENT_CHANGED)
         question = await self.db.get(Question, answer.question_id)

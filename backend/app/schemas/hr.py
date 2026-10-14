@@ -13,7 +13,7 @@ from app.services.candidate_links import CandidateEntry, IssuedLink, LinkStatus
 from app.services.hr_results import ResultSummary
 from app.services.hr_review import AnswerDetail, ScoreEventView, TreeRole
 from app.services.interview import SessionStatus
-from app.services.scoring_jobs import JobEntry
+from app.services.scoring_jobs import JobEntry, JobPage
 
 Reason = Annotated[str, Field(min_length=1, max_length=2000), NoNul]
 
@@ -31,6 +31,8 @@ class TreeAnswerOut(BaseModel):
     position: int
     answer_type: AnswerType
     score: int | None
+    suggested_score: int | None
+    job_status: JobStatus | None
 
 
 class TreeCandidateOut(BaseModel):
@@ -93,10 +95,12 @@ class JobOut(BaseModel):
     status: JobStatus
     attempts: int
     last_error: str | None
+    can_retry: bool  # decided by the server (ScoringJobService.retry rules), never by the browser
 
     @classmethod
-    def of(cls, job: ScoringJob) -> "JobOut":
-        return cls(id=job.id, status=job.status, attempts=job.attempts, last_error=job.last_error)
+    def of(cls, job: ScoringJob, can_retry: bool) -> "JobOut":
+        return cls(id=job.id, status=job.status, attempts=job.attempts, last_error=job.last_error,
+                   can_retry=can_retry)
 
 
 class ScoreEventOut(BaseModel):
@@ -138,7 +142,7 @@ class AnswerDetailOut(BaseModel):
             session_status=d.session_status,
             earlier_versions=[AnswerVersionOut.of(a) for a in d.earlier_versions],
             suggestion=SuggestionOut.of(d.suggestion) if d.suggestion else None,
-            job=JobOut.of(d.job) if d.job else None,
+            job=JobOut.of(d.job, d.job_can_retry) if d.job else None,
             current_score=d.answer.score, current_reason=d.answer.reason,
             score_history=[ScoreEventOut.of(e) for e in d.score_history],
         )
@@ -168,6 +172,7 @@ class JobEntryOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    can_retry: bool
 
     @classmethod
     def of(cls, e: JobEntry) -> "JobEntryOut":
@@ -175,7 +180,18 @@ class JobEntryOut(BaseModel):
         return cls(id=j.id, answer_id=j.answer_id, candidate_name=e.candidate_name, role=e.role_name,
                    question_id=e.question_id, status=j.status, attempts=j.attempts, last_error=j.last_error,
                    prompt_version=j.prompt_version, created_at=j.created_at, started_at=j.started_at,
-                   finished_at=j.finished_at)
+                   finished_at=j.finished_at, can_retry=e.can_retry)
+
+
+class JobPageOut(BaseModel):
+    items: list[JobEntryOut]
+    total: int
+    page: int
+    page_size: int
+
+    @classmethod
+    def of(cls, p: JobPage) -> "JobPageOut":
+        return cls(items=[JobEntryOut.of(e) for e in p.entries], total=p.total, page=p.page, page_size=p.page_size)
 
 
 # ---------------- candidates, links, results ----------------

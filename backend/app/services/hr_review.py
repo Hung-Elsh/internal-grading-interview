@@ -2,9 +2,12 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import Select, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.errors import NotFound
 from app.core.text import LIKE_ESCAPE, like_pattern
@@ -20,8 +23,9 @@ from app.models import (
     ScoringJob,
     User,
 )
-from app.models.enums import SubmissionState
+from app.models.enums import JobStatus, SubmissionState
 from app.services.interview import InterviewService, SessionStatus
+from app.services.scoring_jobs import retry_block
 
 
 @dataclass(frozen=True)
@@ -30,7 +34,9 @@ class TreeAnswer:
     question_id: str
     position: int
     answer_type: str
-    score: int | None
+    score: int | None  # HR score (the one that counts)
+    suggested_score: int | None  # latest AI suggestion, if any
+    job_status: JobStatus | None  # latest scoring job
 
 
 @dataclass
@@ -79,6 +85,7 @@ class AnswerDetail:
     suggestion: LlmScore | None
     job: ScoringJob | None
     score_history: list[ScoreEventView]
+    job_can_retry: bool = False
 
 
 class HrReviewService:
@@ -109,11 +116,26 @@ class HrReviewService:
             .join(RoleQuestion, (RoleQuestion.role_id == Answer.role_id) & (RoleQuestion.question_id == Answer.question_id))
             .where(Answer.answer_session_id.in_(session_ids), Answer.submission_state == SubmissionState.COUNTED)
             .order_by(RoleQuestion.position))
+        rows = rows.all()
+        ids = [answer.id for answer, _ in rows]
+        jobs = await self._latest_by_answer(ScoringJob.status, ScoringJob, ids)
+        suggestions = await self._latest_by_answer(LlmScore.score, LlmScore, ids)
         by_session: dict[str, list[TreeAnswer]] = defaultdict(list)
-        for answer, position in rows.all():
-            by_session[answer.answer_session_id].append(
-                TreeAnswer(answer.id, answer.question_id, position, answer.answer_type, answer.score))
+        for answer, position in rows:
+            by_session[answer.answer_session_id].append(TreeAnswer(
+                answer.id, answer.question_id, position, answer.answer_type, answer.score,
+                suggestions.get(answer.id), jobs.get(answer.id)))
         return by_session
+
+    async def _latest_by_answer(self, column: InstrumentedAttribute[Any], model: type[LlmScore] | type[ScoringJob],
+                                answer_ids: list[str]) -> dict[str, Any]:
+        """{answer_id: column value of the newest row} in one query (Postgres DISTINCT ON)."""
+        if not answer_ids:
+            return {}
+        rows = await self.db.execute(
+            select(model.answer_id, column).where(model.answer_id.in_(answer_ids))
+            .order_by(model.answer_id, model.created_at.desc()).ext(distinct_on(model.answer_id)))
+        return dict(rows.all())
 
     async def roles(self) -> list[PositionRole]:
         return list((await self.db.scalars(select(PositionRole).order_by(PositionRole.role_name))).all())
@@ -145,6 +167,8 @@ class HrReviewService:
             select(Answer).where(Answer.answer_session_id == answer.answer_session_id,
                                  Answer.question_id == answer.question_id, Answer.id != answer.id)
             .order_by(Answer.submitted_at.desc()))).all()
+        suggestion = await self._latest(LlmScore, answer.id)
+        job = await self._latest(ScoringJob, answer.id)
         return AnswerDetail(
             answer=answer,
             question=await self.db.get(Question, answer.question_id),
@@ -152,8 +176,9 @@ class HrReviewService:
             question_count=len(stack), role=await self.db.get(PositionRole, answer.role_id),
             candidate=await self.db.get(Candidate, answer.candidate_id),
             session_status=InterviewService.status_of(session), earlier_versions=list(earlier),
-            suggestion=await self._latest(LlmScore, answer.id), job=await self._latest(ScoringJob, answer.id),
-            score_history=await self.score_history(answer.id),
+            suggestion=suggestion, job=job, score_history=await self.score_history(answer.id),
+            job_can_retry=job is not None and retry_block(
+                job, answer, suggestion is not None and suggestion.job_id == job.id) is None,
         )
 
     async def _latest[T: (LlmScore, ScoringJob)](self, model: type[T], answer_id: str) -> T | None:

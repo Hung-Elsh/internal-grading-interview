@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRouter } from 'next/navigation'
 
 import { hrApi } from '../../api/hr'
 import { ErrorNote, Layout } from '../../components/Layout'
@@ -9,7 +9,7 @@ export function HrLogin() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const navigate = useNavigate()
+  const router = useRouter()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -17,7 +17,7 @@ export function HrLogin() {
     setError(null)
     try {
       await hrApi.login(email, password)
-      navigate('/hr', { replace: true })
+      router.replace('/hr')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sign-in failed.')
     } finally {

@@ -1,11 +1,11 @@
 # Architecture
 
 ```
-frontend/  React SPA ──/api (JSON, httpOnly cookies)──> backend/ FastAPI ──> PostgreSQL 16
+frontend/  Next.js (static export) ──/api (JSON, httpOnly cookies)──> backend/ FastAPI ──> PostgreSQL 16
                                                             │  └─ storage/audio (recordings)
                                                             └─ Redis ──> arq worker ──> Claude API
 ```
-Each request goes route → **authorization chain** (Chain of Responsibility: session, then permission) → thin endpoint → **service class** → SQLAlchemy models. Code: `backend/app/{api,services,models,schemas,scorer,seed,core}`, worker in `backend/app/worker.py`, `frontend/src/{pages,components,api,lib}`. Deployment: `docker-compose.yml`, `backend/Dockerfile` (API, worker and migrations share one image), and `frontend/Dockerfile` (nginx serves the SPA and proxies `/api`). Not in the repo: `.venv/`, `node_modules/`, `frontend/build/`, `backend/storage/`, `.env`.
+Each request goes route → **authorization chain** (Chain of Responsibility: session, then permission) → thin endpoint → **service class** → SQLAlchemy models. Code: `backend/app/{api,services,models,schemas,scorer,seed,core}`, worker in `backend/app/worker.py`, `frontend/src/{app,views,components,api,lib}`. Deployment: `docker-compose.yml`, `backend/Dockerfile` (API, worker and migrations share one image), and `frontend/Dockerfile` (nginx serves the SPA and proxies `/api`). Not in the repo: `.venv/`, `node_modules/`, `frontend/build/`, `backend/storage/`, `.env`.
 
 ## Data model
 | Area | Tables (key columns) |
@@ -25,7 +25,7 @@ Copied fields such as `answers.role` and `pipeline_logs.candidate_name` are refr
 | HR session | HR | `GET /auth/me` · `POST /auth/logout` |
 | Candidate portal | candidate cookie | `GET /portal/me` · `POST /portal/logout` · `GET /portal/roles` · `POST /portal/sessions` · `GET /portal/questions?role&index` · `POST /portal/answers` (text or audio, `Idempotency-Key`) · `POST /portal/sessions/{role}/submit` · `GET /portal/results?role` |
 | HR answers | `answers.read` / `.write` | `GET /hr/roles` · `GET /hr/answers/tree` · `GET /hr/answers/{id}` · `GET /hr/answers/{id}/audio` · `PUT /hr/answers/{id}/transcript` (write) |
-| HR scoring | `scores.create`, `scoring_jobs.*` | `POST /hr/answers/{id}/scores` · `GET /hr/jobs?status` · `POST /hr/jobs/{id}/retry` |
+| HR scoring | `scores.create`, `scoring_jobs.*` | `POST /hr/answers/{id}/scores` · `GET /hr/jobs?status&page&page_size` (paginated, newest first; returns `{items, total, page, page_size}`) · `POST /hr/jobs/{id}/retry` |
 | HR candidates and results | `candidates.*`, `results.*` | `GET /hr/candidates` · `POST /hr/candidates/{id}/link` · `GET`/`POST /hr/candidates/{id}/result` |
 
 ## From submission to score
@@ -37,6 +37,7 @@ Copied fields such as `answers.role` and `pipeline_logs.candidate_name` are refr
    - With text, it is `queued` and its id is sent to Redis after the commit.
    - With no text (audio not yet transcribed, or an empty answer), it is `needs_a_person` and the model is never called.
    - An HR transcript creates a new queued job for that text.
+   - Answers imported by the seed are never sent to the AI. Each gets a `needs_a_person` job ("imported") and HR scores it by hand.
 3. **Score:** the worker claims the job atomically and calls Claude.
    - The guide goes in the system prompt and the answer inside `<candidate_answer>` tags, as data.
    - The reply must follow a strict JSON schema.
@@ -46,9 +47,17 @@ Copied fields such as `answers.role` and `pipeline_logs.candidate_name` are refr
    - `needs_a_person`: possible injection; the suggestion is kept and flagged.
    - `queued` again: rate limit, 5xx or network error, retried with backoff, 3 attempts in total.
    - `failed`: anything else, with no score and never a default. HR can **Retry**.
+   - **Retry** is also offered on a `needs_a_person` job the AI never saw (an imported typed answer). It's refused when there's no text, or when the AI already flagged the answer. The server decides and sends `can_retry`.
 
    A sweep every minute re-sends queued jobs that nobody holds.
 6. **Decide:** HR sees the suggestion and its reasons and saves a 1–4 score with a reason. The latest score wins and history is kept. Once every answer has an HR score, HR publishes the result, which the candidate sees on the result page.
+
+## Frontend refactor: Vite → Next.js
+The first version used React + Vite + react-router. The brief asks for Next.js, so the frontend was moved to **Next.js 16 (App Router)** with no change to the backend:
+- **History kept.** `src/pages/` was renamed (`git mv`) to `src/views/`, since Next reserves `pages/` for its older router. The views keep their history, and `src/app/` holds thin route files that render them. Components, the API client and the validation helpers didn't move.
+- **Static export** (`output: 'export'` into `build/`). Every page is a client component that calls the FastAPI JSON API, which owns data, rules and permissions; Next adds no server code. nginx still serves the files and proxies `/api`, so cookies stay same-origin. The Docker rule (build on the host, copy the output) is unchanged.
+- **URLs carry ids in the query string** (`/hr/answers?id=…`, `/hr/candidates/result?id=…&role=…`). A static export can't resolve dynamic paths at request time.
+- **Dev:** `next dev` on :5173 rewrites `/api/*` to :8000, as the Vite proxy did.
 
 ## What we chose not to build
 - **Speech-to-text.** Audio waits for a person, or for a transcript typed by HR; the AI never scores text that doesn't exist.

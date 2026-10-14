@@ -100,12 +100,13 @@ async def test_unscored_filter_hides_fully_scored_candidates(lan: httpx.AsyncCli
 
 # ---------------- detail & audio ----------------
 
-async def test_detail_shows_rubric_earlier_versions_and_empty_suggestion(lan: httpx.AsyncClient) -> None:
+async def test_detail_shows_rubric_earlier_versions_and_no_ai_suggestion(lan: httpx.AsyncClient) -> None:
     detail = (await lan.get("/api/hr/answers/A023")).json()
 
     assert detail["question"]["id"] == "Q3" and set(detail["question"]["rubric"]) == {"1", "2", "3", "4"}
     assert [v["id"] for v in detail["earlier_versions"]] == ["A022"]
-    assert (detail["suggestion"], detail["job"], detail["score_history"]) == (None, None, [])
+    assert (detail["suggestion"], detail["score_history"]) == (None, [])
+    assert detail["job"]["status"] == "needs_a_person"  # imported answers are scored by a person
     assert (detail["candidate"]["id"], detail["position"], detail["question_count"]) == ("C2052", 3, 6)
 
 

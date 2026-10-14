@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 
 import { can, hrApi, type Outcome, type ResultSummary } from '../../api/hr'
 import { Section } from '../../components/HrLayout'
@@ -40,8 +41,8 @@ function PublishForm({ summary, onPublished }: { summary: ResultSummary; onPubli
 }
 
 export function CandidateResult() {
-  const { candidateId = '' } = useParams()
-  const [params] = useSearchParams()
+  const params = useSearchParams()
+  const candidateId = params.get('id') ?? ''
   const role = params.get('role') ?? ''
   const user = useHrUser()
   const [summary, setSummary] = useState<ResultSummary | null>(null)
@@ -55,7 +56,7 @@ export function CandidateResult() {
   if (!summary) return <><ErrorNote message={error} />{!error && <p>Loading…</p>}</>
   return (
     <>
-      <p><Link to={`/hr?role=${encodeURIComponent(role)}`}>← Answers for this role</Link></p>
+      <p><Link href={`/hr?role=${encodeURIComponent(role)}`}>← Answers for this role</Link></p>
       <h1>{summary.candidate.name} · {summary.role.name}</h1>
       <Section title="Summary">
         <p>Interview: {summary.session_status.replace('_', ' ')} · {summary.answered_count}/{summary.question_count} answered ·{' '}
