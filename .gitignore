@@ -2,8 +2,6 @@
 .venv
 .claude
 
-# mock data
-data-mock/*
 # secrets / local config
 .env
 .env.*
